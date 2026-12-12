@@ -26,6 +26,10 @@ public final class KongCrates extends JavaPlugin implements Listener {
     VirtualKeys virtualKeys;
     AdvancedRewards advanced;
     boolean virtual(String id){return getConfig().getBoolean("crates."+id+".virtual-key",false);}
+    long keyCount(Player p,Crate c){if(virtual(c.id()))return balance(p,c.id());long n=0;for(int i=0;i<36;i++){ItemStack item=p.getInventory().getItem(i);if(matches(item,c))n+=item.getAmount();}return n;}
+    boolean skipAnimation(Player p){return getConfig().getBoolean("player-options."+p.getUniqueId()+".skip-animation",false);}
+    void toggleSkip(Player p){getConfig().set("player-options."+p.getUniqueId()+".skip-animation",!skipAnimation(p));saveConfig();}
+    long opens(Player p,String id){try{return virtualKeys.opens(p.getUniqueId(),id);}catch(Exception ex){return -1;}}
     long balance(Player p,String id){try{return virtualKeys.count(p.getUniqueId(),id);}catch(Exception ex){return -1;}}
     boolean changeKeys(CommandSender sender,UUID player,String id,long delta){try{if(virtualKeys.change(player,id,delta))return true;msg(sender,"Số chìa khóa không đủ hoặc vượt giới hạn.");}catch(Exception ex){msg(sender,"Cơ sở dữ liệu chìa khóa không khả dụng.");}return false;}
     String animationMode(String id){String mode=getConfig().getString("crates."+id+".animation","orbit");return CrateAnimation.MODES.contains(mode)?mode:"orbit";}
@@ -153,33 +157,68 @@ public final class KongCrates extends JavaPlugin implements Listener {
         for(Reward r:c.rewards()){value-=r.weight();if(value<0)return r;}
         return c.rewards().get(c.rewards().size()-1);
     }
+    private Reward rollWithPity(Player p,Crate c){
+        int limit=getConfig().getInt("crates."+c.id()+".pity",0);
+        if(limit>0){
+            try{
+                if(virtualKeys.streak(p.getUniqueId(),c.id())>=limit-1){
+                    var rare=c.rewards().stream().filter(r->AdvancedRewards.RARITIES.indexOf(r.rarity())>=3).toList();
+                    if(!rare.isEmpty())return roll(new Crate(c.id(),c.display(),rare));
+                }
+            }catch(Exception ex){throw new IllegalStateException("Không đọc được dữ liệu bảo hiểm",ex);}
+        }
+        return roll(c);
+    }
+    private void recordOpen(Player p,Crate c,Reward r){
+        try{long n=virtualKeys.record(p.getUniqueId(),c.id(),AdvancedRewards.RARITIES.indexOf(r.rarity())>=3);
+            for(String command:getConfig().getStringList("crates."+c.id()+".milestones."+n)){
+                try{Bukkit.dispatchCommand(Bukkit.getConsoleSender(),command.replace("{player}",p.getName()).replace("{uuid}",p.getUniqueId().toString()).replaceFirst("^/",""));}catch(RuntimeException ex){getLogger().warning("Lỗi thưởng mốc: "+ex.getMessage());}
+            }
+        }catch(Exception ex){getLogger().warning("Không lưu được lượt mở: "+ex.getMessage());}
+    }
+    void quickOpen(Player p,String id,int count){
+        Crate c=crates.get(id);if(c==null||!p.hasPermission("kongcrates.use"))return;
+        if(count!=1&&count!=5&&count!=10)return;
+        String key=null;Location center=null;double best=36;
+        for(var e:bindings.entrySet()){
+            if(!e.getValue().equals(id))continue;
+            try{String[] a=e.getKey().split("_");if(!p.getWorld().getUID().toString().equals(a[0]))continue;Location pos=new Location(p.getWorld(),Integer.parseInt(a[1])+.5,Integer.parseInt(a[2])+1.05,Integer.parseInt(a[3])+.5);double d=p.getLocation().distanceSquared(pos);if(d<=best){best=d;center=pos;key=e.getKey();}}catch(RuntimeException ignored){}
+        }
+        if(key==null){msg(p,"Hãy đến gần rương này trong phạm vi 6 ô.");return;}
+        if(keyCount(p,c)<count){msg(p,"Không đủ chìa khóa.");return;}
+        p.closeInventory();int done=0;
+        for(int i=0;i<count;i++){if(!openOne(p,c,center,key,count>1))break;done++;}
+        msg(p,"Đã mở "+done+"/"+count+" rương.");
+    }
     private void open(Player p, Crate c) {open(p,c,p.getLocation().add(0,1,0),null);}
-    private void open(Player p, Crate c,Location center,String location) {
-        if (!p.hasPermission("kongcrates.use")) { msg(p,"Bạn không có quyền."); return; }
-        if (c.rewards().isEmpty()) { msg(p,"Chưa có phần thưởng."); return; }
-        if(animations.busy(p,location)){msg(p,"&cRương đang được mở, vui lòng thử lại sau.");return;}
-        if (!opening.add(p.getUniqueId())) return;
+    private void open(Player p, Crate c,Location center,String location) {openOne(p,c,center,location,false);}
+    private boolean openOne(Player p, Crate c,Location center,String location,boolean quick) {
+        if (!p.hasPermission("kongcrates.use")) { msg(p,"Bạn không có quyền."); return false; }
+        if (c.rewards().isEmpty()) { msg(p,"Chưa có phần thưởng."); return false; }
+        if(animations.busy(p,location)){msg(p,"&cRương đang được mở, vui lòng thử lại sau.");return false;}
+        if (!opening.add(p.getUniqueId())) return false;
         try {
-            if(c.rewards().stream().anyMatch(r->!advanced.ready(r)||(!r.giveIcon()&&r.money()<=0&&r.extras().isEmpty()&&r.commands().isEmpty()))){msg(p,"Rương có phần thưởng chưa cấu hình hoặc thiếu Vault/Economy.");return;}
-            Reward selected = roll(c);
+            if(c.rewards().stream().anyMatch(r->!advanced.ready(r)||(!r.giveIcon()&&r.money()<=0&&r.extras().isEmpty()&&r.commands().isEmpty()))){msg(p,"Rương có phần thưởng chưa cấu hình hoặc thiếu Vault/Economy.");return false;}
+            Reward selected;try{selected=rollWithPity(p,c);}catch(IllegalStateException ex){msg(p,"Không đọc được dữ liệu bảo hiểm, chưa trừ chìa khóa.");return false;}
             ItemStack spent=null;
-            if(virtual(c.id())){if(!changeKeys(p,p.getUniqueId(),c.id(),-1))return;}else{
+            if(virtual(c.id())){if(!changeKeys(p,p.getUniqueId(),c.id(),-1))return false;}else{
             int slot = -1;
             for (int i=0;i<36;i++) if (matches(p.getInventory().getItem(i), c)) { slot=i; break; }
-            if (slot < 0) { msg(p,"&cBạn cần chìa khóa phù hợp."); return; }
+            if (slot < 0) { msg(p,"&cBạn cần chìa khóa phù hợp."); return false; }
             ItemStack k = p.getInventory().getItem(slot);spent=k.clone();spent.setAmount(1);
             if (k.getAmount()==1) p.getInventory().setItem(slot, null);
             else { k.setAmount(k.getAmount()-1); p.getInventory().setItem(slot,k); }
             }
             if(!advanced.deliver(p,selected)){
                 if(spent!=null)give(p,spent);else if(!changeKeys(p,p.getUniqueId(),c.id(),1))getLogger().severe("Không hoàn được key cho "+p.getUniqueId()+" / "+c.id());
-                msg(p,"Không thể cấp tiền thưởng. Đã yêu cầu hoàn chìa khóa.");return;
+                msg(p,"Không thể cấp tiền thưởng. Đã yêu cầu hoàn chìa khóa.");return false;
             }
             if(selected.broadcast())Bukkit.broadcastMessage(color("&6[KongCrates] &e"+p.getName()+" &fđã trúng phần thưởng &6"+AdvancedRewards.rarity(selected.rarity())+" &ftừ "+c.display()));
-            animations.start(p,center,location,animationMode(c.id()),c.rewards(),selected);
+            recordOpen(p,c,selected);
+            if(!quick&&!skipAnimation(p))animations.start(p,center,location,animationMode(c.id()),c.rewards(),selected);
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
             p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, p.getLocation().add(0,1,0), 20, .4,.5,.4);
-            msg(p,"&aBạn đã nhận phần thưởng "+AdvancedRewards.rarity(selected.rarity())+"!");
+            msg(p,"&aBạn đã nhận phần thưởng "+AdvancedRewards.rarity(selected.rarity())+"!");return true;
         } finally { opening.remove(p.getUniqueId()); }
     }
     @EventHandler(priority=EventPriority.HIGHEST, ignoreCancelled=true)
@@ -215,6 +254,8 @@ public final class KongCrates extends JavaPlugin implements Listener {
     @Override public boolean onCommand(CommandSender s, Command cmd, String label, String[] a) {
         if (a.length==0) { msg(s,"/kc list | preview <id> | open <id>"); if(s.hasPermission("kongcrates.admin")) msg(s,"/kc editor | create <id> | bind <id> | unbind | give <player> <id> [amount] | reload"); return true; }
         String sub=a[0].toLowerCase(Locale.ROOT);
+        if(sub.equals("menu")){if(s instanceof Player p)editor.playerMenu(p,0);return true;}
+        if(sub.equals("skip")){if(s instanceof Player p&&p.hasPermission("kongcrates.use")){toggleSkip(p);msg(p,skipAnimation(p)?"Đã bật bỏ qua hoạt ảnh.":"Đã bật hoạt ảnh.");}return true;}
         if(sub.equals("keys")){if(s instanceof Player p)editor.wallet(p,0);else msg(s,"Chỉ dành cho người chơi.");return true;}
         if (sub.equals("list")) { msg(s,String.join(", ",crates.keySet())); return true; }
         if (sub.equals("preview") || sub.equals("open")) {
@@ -271,7 +312,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     }
     @Override public List<String> onTabComplete(CommandSender s, Command c, String alias, String[] a) {
         List<String> options=new ArrayList<>();
-        if(a.length==1) { options.addAll(List.of("list","preview","open","keys")); if(s.hasPermission("kongcrates.admin")) options.addAll(List.of("editor","pack","rename","keyname","create","bind","unbind","give","vkey","reload")); }
+        if(a.length==1) { options.addAll(List.of("list","preview","open","keys","menu","skip")); if(s.hasPermission("kongcrates.admin")) options.addAll(List.of("editor","pack","rename","keyname","create","bind","unbind","give","vkey","reload")); }
         else if(a.length==2 && (a[0].equals("open") || a[0].equals("preview") || (a[0].equals("bind") && s.hasPermission("kongcrates.admin")))) options.addAll(crates.keySet());
         else if(s.hasPermission("kongcrates.admin") && a[0].equals("give")) { if(a.length==2) Bukkit.getOnlinePlayers().forEach(p->options.add(p.getName())); else if(a.length==3) options.addAll(crates.keySet()); }
         if(a.length==0) return List.of();
