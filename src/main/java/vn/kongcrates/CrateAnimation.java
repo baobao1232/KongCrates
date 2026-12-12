@@ -77,8 +77,8 @@ final class CrateAnimation {
             if(s.t==72){s.item.setItemStack(s.winner.item().clone());s.item.setInterpolationDuration(8);s.item.setInterpolationDelay(0);s.item.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(),new org.joml.Quaternionf(),new org.joml.Vector3f(2.3f),new org.joml.Quaternionf()));
                 var meta=s.winner.item().getItemMeta();
                 Component name=meta!=null&&meta.hasDisplayName()?meta.displayName():Component.translatable(s.winner.item().getType().translationKey());
-                s.text.text(Component.text("✦ TRÚNG THƯỞNG ✦",net.kyori.adventure.text.format.NamedTextColor.GOLD).append(Component.newline()).append(name).append(Component.text(" ×"+s.winner.item().getAmount())));p.playSound(s.center,Sound.ENTITY_PLAYER_LEVELUP,1f,1f);s.center.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,at,30,.4,.4,.4);}
-            if(reveal&&s.t%6==0)s.center.getWorld().spawnParticle(Particle.END_ROD,at,8,.5,.5,.5,.02);
+                s.text.text(Component.text("✦ "+AdvancedRewards.rarity(s.winner.rarity()).toUpperCase(Locale.ROOT)+" ✦",AdvancedRewards.color(s.winner.rarity())).append(Component.newline()).append(name).append(Component.text(s.winner.giveIcon()?" ×"+s.winner.item().getAmount():"")).append(s.winner.money()>0?Component.newline().append(Component.text("Tiền: "+s.winner.money())):Component.empty()));p.playSound(s.center,Sound.ENTITY_PLAYER_LEVELUP,1f,1f);s.center.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,at,30,.4,.4,.4);}
+            if(reveal&&s.t%6==0){Particle effect=switch(s.winner.rarity()){case "rare"->Particle.HAPPY_VILLAGER;case "epic"->Particle.PORTAL;case "legendary"->Particle.FLAME;case "mythic"->Particle.SOUL_FIRE_FLAME;default->Particle.END_ROD;};s.center.getWorld().spawnParticle(effect,at,12,.5,.5,.5,.02);}
             if(!reveal)s.center.getWorld().spawnParticle(s.mode.equals("burst")?Particle.FLAME:s.mode.equals("spiral")?Particle.PORTAL:Particle.END_ROD,at,s.mode.equals("burst")?8:3,.1,.1,.1,.01);
         }catch(RuntimeException ex){finish(s);plugin.getLogger().warning("Hoạt ảnh bị gián đoạn: "+ex.getMessage());}
     }
