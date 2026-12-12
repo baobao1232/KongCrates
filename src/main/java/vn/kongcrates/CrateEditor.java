@@ -108,7 +108,7 @@ final class CrateEditor implements Listener {
         button(m,38,Material.BLAZE_POWDER,"&eHoạt ảnh: "+CrateAnimation.label(plugin.animationMode(id)),()->animationMenu(p,id),"&7Bấm để chọn hoạt ảnh");
         button(m,42,Material.GOLD_BLOCK,"&eModel rương",()->modelMenu(p,id));
         button(m,40,Material.OAK_SIGN,"&bChữ nổi",()->hologramMenu(p,id));
-        button(m,36,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))plugin.testRoll(p,plugin.crates.get(id));},"&7Không mất chìa khóa và không nhận thưởng");
+        button(m,36,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))testLocations(p,id,0);},"&7Không mất chìa khóa và không nhận thưởng");
         button(m,49,Material.ARROW,"&eQuay lại",()->list(p,0));
         p.openInventory(m.inventory);
     }
@@ -125,10 +125,27 @@ final class CrateEditor implements Listener {
     private void animationMenu(Player p,String id){
         if(!exists(id)){list(p,0);return;}
         Menu m=menu("&8Chọn hoạt ảnh");
-        Material[] icons={Material.ENDER_PEARL,Material.FEATHER,Material.BLAZE_POWDER,Material.ENDER_EYE,Material.FIREWORK_ROCKET,Material.AMETHYST_SHARD,Material.CLOCK};
+        Material[] icons={Material.ENDER_PEARL,Material.FEATHER,Material.BLAZE_POWDER,Material.ENDER_EYE,Material.FIREWORK_ROCKET,Material.AMETHYST_SHARD,Material.NETHER_STAR,Material.PRISMARINE_CRYSTALS,Material.WATER_BUCKET,Material.GOLDEN_HELMET,Material.ENDER_EYE,Material.FIRE_CHARGE,Material.PINK_TULIP,Material.DIAMOND,Material.CLOCK};
         for(int j=0;j<CrateAnimation.MODES.size();j++){String mode=CrateAnimation.MODES.get(j);button(m,10+j,icons[j],"&e"+CrateAnimation.label(mode),()->{if(exists(id)){plugin.getConfig().set(path(id)+".animation",mode);save();animationMenu(p,id);}},mode.equals(plugin.animationMode(id))?"&aĐang sử dụng":"&7Bấm để chọn");}
-        button(m,40,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))plugin.testRoll(p,plugin.crates.get(id));});
+        button(m,40,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))testLocations(p,id,0);});
         button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));p.openInventory(m.inventory);
+    }
+    private void testLocations(Player p,String id,int page){
+        if(!exists(id)){list(p,0);return;}
+        List<String> locations=plugin.bindings.entrySet().stream().filter(e->e.getValue().equals(id)).map(Map.Entry::getKey).sorted().toList();
+        if(locations.isEmpty()){plugin.msg(p,"Rương này chưa được gắn vị trí. Hãy gắn vị trí trước khi mở thử.");return;}
+        if(locations.size()==1){plugin.testRoll(p,plugin.crates.get(id),locations.get(0));return;}
+        int current=Math.max(0,Math.min(page,(locations.size()-1)/45));
+        Menu m=menu("&8Chọn vị trí mở thử | "+id);
+        for(int j=current*45;j<Math.min(locations.size(),current*45+45);j++){
+            String key=locations.get(j);String[] a=key.split("_");if(a.length!=4)continue;
+            String world;try{World w=Bukkit.getWorld(UUID.fromString(a[0]));world=w==null?"Thế giới chưa tải":w.getName();}catch(IllegalArgumentException ex){continue;}
+            button(m,j%45,Material.COMPASS,"&e"+world+" | "+a[1]+", "+a[2]+", "+a[3],()->{if(exists(id))plugin.testRoll(p,plugin.crates.get(id),key);},"&7Chỉ mở thử tại vị trí này");
+        }
+        button(m,45,Material.ARROW,"&eTrang trước",()->testLocations(p,id,current-1));
+        button(m,49,Material.ARROW,"&eQuay lại",()->animationMenu(p,id));
+        button(m,53,Material.ARROW,"&eTrang sau",()->testLocations(p,id,current+1));
+        p.openInventory(m.inventory);
     }
     private void hologramMenu(Player p,String id){
         if(!exists(id)){list(p,0);return;}
