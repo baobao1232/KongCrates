@@ -45,7 +45,7 @@ final class CrateHolograms {
                     }
                     p.showEntity(plugin,privateText);
                     if(privateText.getLocation().distanceSquared(pos)>.001)privateText.teleport(pos);
-                    long n=plugin.keyCount(p,crate);
+                    long n=plugin.virtual(id)?plugin.virtualKeys.cachedCount(p.getUniqueId(),id):plugin.keyCount(p,crate);
                     privateText.text(LegacyComponentSerializer.legacySection().deserialize(plugin.color("&eChìa khóa của bạn: "+(n<0?"?":n))));
                 }
                 var component=LegacyComponentSerializer.legacySection().deserialize(plugin.color(raw));
