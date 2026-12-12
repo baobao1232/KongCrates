@@ -74,7 +74,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     ItemStack key(Crate c, int amount) {
         ItemStack i = new ItemStack(Material.TRIPWIRE_HOOK, amount);
         ItemMeta m = i.getItemMeta();
-        m.setDisplayName(c.display()+" Key");
+        m.setDisplayName(color(getConfig().getString("crates."+c.id()+".key-name",c.display()+" Key")));
         m.getPersistentDataContainer().set(keyTag, PersistentDataType.STRING, c.id());
         i.setItemMeta(m);
         return i;
@@ -148,6 +148,12 @@ public final class KongCrates extends JavaPlugin implements Listener {
         }
         if (!s.hasPermission("kongcrates.admin")) { msg(s,"No permission."); return true; }
         switch(sub) {
+            case "rename", "keyname" -> {
+                if(a.length<3 || !crates.containsKey(a[1])) { msg(s,"Use /kc "+sub+" <id> <name>"); break; }
+                String name=String.join(" ",Arrays.copyOfRange(a,2,a.length));
+                if(name.length()>100) { msg(s,"Name too long."); break; }
+                getConfig().set("crates."+a[1]+(sub.equals("rename")?".display":".key-name"),name); saveConfig(); loadCrates(); msg(s,"Updated name.");
+            }
             case "editor" -> { if (s instanceof Player p) editor.list(p,0); else msg(s,"Players only."); }
             case "reload" -> { reloadConfig(); loadCrates(); msg(s,"Reloaded."); }
             case "create" -> {
@@ -179,7 +185,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     }
     @Override public List<String> onTabComplete(CommandSender s, Command c, String alias, String[] a) {
         List<String> options=new ArrayList<>();
-        if(a.length==1) { options.addAll(List.of("list","preview","open")); if(s.hasPermission("kongcrates.admin")) options.addAll(List.of("editor","create","bind","unbind","give","reload")); }
+        if(a.length==1) { options.addAll(List.of("list","preview","open")); if(s.hasPermission("kongcrates.admin")) options.addAll(List.of("editor","rename","keyname","create","bind","unbind","give","reload")); }
         else if(a.length==2 && (a[0].equals("open") || a[0].equals("preview") || (a[0].equals("bind") && s.hasPermission("kongcrates.admin")))) options.addAll(crates.keySet());
         else if(s.hasPermission("kongcrates.admin") && a[0].equals("give")) { if(a.length==2) Bukkit.getOnlinePlayers().forEach(p->options.add(p.getName())); else if(a.length==3) options.addAll(crates.keySet()); }
         if(a.length==0) return List.of();
