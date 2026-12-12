@@ -70,9 +70,11 @@ public final class KongCrates extends JavaPlugin implements Listener {
     }
     String color(String s) { return ChatColor.translateAlternateColorCodes('&', s); }
     void msg(CommandSender s, String m) { s.sendMessage(color("&6[KongCrates] &r" + m)); }
-    private String blockId(Block b) { return b.getWorld().getUID()+"_"+b.getX()+"_"+b.getY()+"_"+b.getZ(); }
+    String blockId(Block b) { return b.getWorld().getUID()+"_"+b.getX()+"_"+b.getY()+"_"+b.getZ(); }
     ItemStack key(Crate c, int amount) {
-        ItemStack i = new ItemStack(Material.TRIPWIRE_HOOK, amount);
+        ItemStack template = getConfig().getItemStack("crates."+c.id()+".key-template");
+        ItemStack i = template == null || template.getType().isAir() ? new ItemStack(Material.TRIPWIRE_HOOK) : template.clone();
+        i.setAmount(amount);
         ItemMeta m = i.getItemMeta();
         m.setDisplayName(color(getConfig().getString("crates."+c.id()+".key-name",c.display()+" Key")));
         m.getPersistentDataContainer().set(keyTag, PersistentDataType.STRING, c.id());
@@ -80,7 +82,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
         return i;
     }
     private boolean matches(ItemStack i, Crate c) {
-        return i != null && i.getType() == Material.TRIPWIRE_HOOK && i.hasItemMeta()
+        return i != null && !i.getType().isAir() && i.hasItemMeta()
             && c.id().equals(i.getItemMeta().getPersistentDataContainer().get(keyTag, PersistentDataType.STRING));
     }
     void give(Player p, ItemStack i) {
@@ -93,10 +95,22 @@ public final class KongCrates extends JavaPlugin implements Listener {
         double total = c.rewards().stream().mapToDouble(Reward::weight).sum();
         for (Reward r : c.rewards()) {
             ItemStack i = r.item().clone(); ItemMeta m = i.getItemMeta();
-            m.setLore(List.of(color("&7Chance: &e"+String.format(Locale.ROOT,"%.2f%%", r.weight()/total*100))));
-            i.setItemMeta(m); h.inventory.addItem(i);
+            List<String> lore = m.hasLore() ? new ArrayList<>(m.getLore()) : new ArrayList<>();
+            lore.add(color("&7Chance: &e"+String.format(Locale.ROOT,"%.2f%%", r.weight()/total*100))); m.setLore(lore);
+            i.setItemMeta(m); h.inventory.setItem(h.inventory.firstEmpty(),i);
         }
         p.openInventory(h.inventory);
+    }
+    void testRoll(Player p, Crate c) {
+        if (!p.hasPermission("kongcrates.admin") || c.rewards().isEmpty()) { msg(p,"No rewards configured or permission denied."); return; }
+        Reward r = roll(c); msg(p,"&bTest only: "+r.item().getAmount()+" x "+r.item().getType().name()+" (no items granted)");
+        p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
+    }
+    private Reward roll(Crate c) {
+        double total=c.rewards().stream().mapToDouble(Reward::weight).sum();
+        double value=ThreadLocalRandom.current().nextDouble(total);
+        for(Reward r:c.rewards()){value-=r.weight();if(value<0)return r;}
+        return c.rewards().get(c.rewards().size()-1);
     }
     private void open(Player p, Crate c) {
         if (!p.hasPermission("kongcrates.use")) { msg(p,"No permission."); return; }
@@ -106,10 +120,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
             int slot = -1;
             for (int i=0;i<36;i++) if (matches(p.getInventory().getItem(i), c)) { slot=i; break; }
             if (slot < 0) { msg(p,"&cYou need a matching key."); return; }
-            double total = c.rewards().stream().mapToDouble(Reward::weight).sum();
-            double roll = ThreadLocalRandom.current().nextDouble(total);
-            Reward selected = c.rewards().get(c.rewards().size()-1);
-            for (Reward r : c.rewards()) { roll -= r.weight(); if (roll < 0) { selected=r; break; } }
+            Reward selected = roll(c);
             ItemStack k = p.getInventory().getItem(slot);
             if (k.getAmount()==1) p.getInventory().setItem(slot, null);
             else { k.setAmount(k.getAmount()-1); p.getInventory().setItem(slot,k); }
@@ -176,7 +187,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
                 Player p=Bukkit.getPlayerExact(a[1]); Crate c=crates.get(a[2]); int n=1;
                 try { if(a.length==4) n=Integer.parseInt(a[3]); } catch(NumberFormatException ex) { n=0; }
                 if(p==null || c==null || n<1 || n>2304) { msg(s,"Invalid player, crate or amount (1-2304)."); break; }
-                int count=n; while(n>0) { int batch=Math.min(64,n); give(p,key(c,batch)); n-=batch; }
+                int count=n; while(n>0) { int batch=Math.min(key(c,1).getMaxStackSize(),n); give(p,key(c,batch)); n-=batch; }
                 msg(s,"Gave "+count+" keys to "+p.getName());
             }
             default -> msg(s,"Unknown command. Use /kc.");
