@@ -1,7 +1,7 @@
-# KongCrates 0.5.0
+# KongCrates 0.5.1
 Plugin rương thưởng dành cho Paper 1.21.x, Java 21, Maven.
 ## Cài đặt
-Chạy `mvn clean package`, chép target/KongCrates-0.5.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
+Chạy `mvn clean package`, chép target/KongCrates-0.5.1.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
 ## Sử dụng
 - /kc editor: quản lý rương, phần thưởng, chìa khóa, vị trí và hoạt ảnh.
 - /kc create <id>: tạo rương.
@@ -23,3 +23,6 @@ Chỉnh tỉ lệ trúng trực tiếp trong GUI; các phần thưởng khác t�
 
 ## Phase 05
 Trong /kc editor chọn rương > Model rương. Có 4 model ghép BlockDisplay (gỗ, hoàng kim, pha lê, hắc ám) với nắp mở khi chạy hoạt ảnh, hoặc giữ block gốc. Model nằm trên block đã gắn; tương tác với block bên dưới. Model vật phẩm riêng sao chép từ túi đồ; chỉ nghiêng/nâng khi mở, không có khớp nắp riêng. Kích thước 0.5–1.5. Có thể dùng mẫu giấy CustomModelData 735001. /kc pack export xuất 2 ZIP mẫu vào plugins/KongCrates/resourcepacks, dành cho client 1.21–1.21.3 và 1.21.4; bản mới hơn cần pack phù hợp. Pack mẫu dùng texture vanilla, có thể xung đột với pack khác sửa paper.json; cần merge. Đưa ZIP lên hosting HTTP(S) trực tiếp, đặt resource-pack.url và resource-pack.sha1 (SHA-1 của ZIP), bật auto-send nếu muốn gửi lúc vào server. /kc pack gửi thử cho admin. Không có hosting tự động. Không cần pack cho 4 model BlockDisplay. Chưa kiểm thử trực tiếp trên server.
+
+## Phase 05.1
+Thêm 8 hoạt ảnh nhiều vật phẩm: thiên hà, xoắn kép, đài phun báu vật, vương miện, cổng không gian, mưa sao băng, hoa sen ánh sáng, vòng quay báu vật. Mở thử chỉ tại vị trí thuộc rương đang sửa; nếu nhiều vị trí, chọn trong menu. Cần đứng trong 32 ô, cùng thế giới, không tốn chìa khóa hoặc nhận thưởng. Sửa lỗi CratePacks thiếu Listener.
