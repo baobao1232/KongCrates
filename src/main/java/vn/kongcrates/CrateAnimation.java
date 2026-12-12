@@ -33,7 +33,7 @@ final class CrateAnimation {
             Player p=Bukkit.getPlayer(s.player);
             if(p==null||!p.isOnline()||!p.getWorld().equals(s.center.getWorld())||p.getLocation().distanceSquared(s.center)>1024||!s.item.isValid()||!s.text.isValid()){finish(s);return;}
             s.t+=2;
-            if(s.t>=100){finish(s);return;}
+            if(s.t>=140){finish(s);return;}
             boolean reveal=s.t>=72;
             double angle=s.t*.23;
             double radius=reveal?0:s.mode.equals("rise")?0:0.85*(1-s.t/85.0);
@@ -71,9 +71,14 @@ final class CrateAnimation {
                     pos.getWorld().spawnParticle(particle,pos,2,.04,.04,.04,.01);
                 }
             }
-            at.setYaw((float)(s.t*9));s.item.teleport(at);s.text.teleport(at.clone().add(0,.65,0));
+            if(reveal)at=s.center.clone().add(0,1.65+.08*Math.sin(s.t*.15),0);
+            at.setYaw((float)(reveal?s.t*3:s.t*9));s.item.teleport(at);s.text.teleport(at.clone().add(0,reveal?1.45:.65,0));
             if(!reveal&&s.t%6==0){s.item.setItemStack(s.pool.get((s.t/6)%s.pool.size()).item().clone());p.playSound(s.center,Sound.BLOCK_NOTE_BLOCK_HAT,.5f,1.3f);}
-            if(s.t==72){s.item.setItemStack(s.winner.item().clone());s.text.text(Component.text("Phần thưởng x"+s.winner.item().getAmount()));p.playSound(s.center,Sound.ENTITY_PLAYER_LEVELUP,1f,1f);s.center.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,at,30,.4,.4,.4);}
+            if(s.t==72){s.item.setItemStack(s.winner.item().clone());s.item.setInterpolationDuration(8);s.item.setInterpolationDelay(0);s.item.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(),new org.joml.Quaternionf(),new org.joml.Vector3f(2.3f),new org.joml.Quaternionf()));
+                var meta=s.winner.item().getItemMeta();
+                Component name=meta!=null&&meta.hasDisplayName()?meta.displayName():Component.translatable(s.winner.item().getType().translationKey());
+                s.text.text(Component.text("✦ TRÚNG THƯỞNG ✦",net.kyori.adventure.text.format.NamedTextColor.GOLD).append(Component.newline()).append(name).append(Component.text(" ×"+s.winner.item().getAmount())));p.playSound(s.center,Sound.ENTITY_PLAYER_LEVELUP,1f,1f);s.center.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,at,30,.4,.4,.4);}
+            if(reveal&&s.t%6==0)s.center.getWorld().spawnParticle(Particle.END_ROD,at,8,.5,.5,.5,.02);
             if(!reveal)s.center.getWorld().spawnParticle(s.mode.equals("burst")?Particle.FLAME:s.mode.equals("spiral")?Particle.PORTAL:Particle.END_ROD,at,s.mode.equals("burst")?8:3,.1,.1,.1,.01);
         }catch(RuntimeException ex){finish(s);plugin.getLogger().warning("Hoạt ảnh bị gián đoạn: "+ex.getMessage());}
     }
