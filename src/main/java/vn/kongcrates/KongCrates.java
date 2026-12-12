@@ -57,6 +57,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
         editor = new CrateEditor(this);
         getServer().getPluginManager().registerEvents(editor, this);
         getServer().getPluginManager().registerEvents(this, this);
+        if(Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI"))new CratePlaceholders(this).register();
         getLogger().info("Đã tải " + crates.size() + " rương.");
     }
     void loadCrates() {
