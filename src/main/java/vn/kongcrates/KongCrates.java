@@ -31,7 +31,11 @@ public final class KongCrates extends JavaPlugin implements Listener {
     void toggleSkip(Player p){getConfig().set("player-options."+p.getUniqueId()+".skip-animation",!skipAnimation(p));saveConfig();}
     long opens(Player p,String id){try{return virtualKeys.opens(p.getUniqueId(),id);}catch(Exception ex){return -1;}}
     long balance(Player p,String id){try{return virtualKeys.count(p.getUniqueId(),id);}catch(Exception ex){return -1;}}
-    boolean changeKeys(CommandSender sender,UUID player,String id,long delta){try{if(virtualKeys.change(player,id,delta))return true;msg(sender,"Số chìa khóa không đủ hoặc vượt giới hạn.");}catch(Exception ex){msg(sender,"Cơ sở dữ liệu chìa khóa không khả dụng.");}return false;}
+    boolean changeKeys(CommandSender sender,UUID player,String id,long delta){try{if(virtualKeys.change(player,id,delta,sender.getName(),delta>0?"VKEY_GIVE":"VKEY_TAKE"))return true;msg(sender,"Số chìa khóa không đủ hoặc vượt giới hạn.");}catch(Exception ex){msg(sender,"Cơ sở dữ liệu chìa khóa không khả dụng.");}return false;}
+    void auditPhysical(UUID player,String actor,String id,long delta,String kind){
+        try{virtualKeys.audit(player,actor,id,kind,delta,"","Chìa khóa vật lý");}catch(Exception ex){getLogger().warning("Không lưu được nhật ký chìa khóa: "+ex.getMessage());}
+    }
+    void givePhysical(Player p,Crate c,int amount,String actor){give(p,key(c,amount));auditPhysical(p.getUniqueId(),actor,c.id(),amount,"KEY_GIVE");}
     String animationMode(String id){String mode=getConfig().getString("crates."+id+".animation","orbit");return CrateAnimation.MODES.contains(mode)?mode:"orbit";}
     @Override public void onDisable(){if(animations!=null)animations.stopAll();if(holograms!=null)holograms.stop();if(models!=null)models.stop();if(virtualKeys!=null)virtualKeys.close();}
     @EventHandler public void quit(org.bukkit.event.player.PlayerQuitEvent e){animations.stop(e.getPlayer().getUniqueId());}
@@ -171,7 +175,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
         return roll(c);
     }
     private void recordOpen(Player p,Crate c,Reward r){
-        try{long n=virtualKeys.record(p.getUniqueId(),c.id(),AdvancedRewards.RARITIES.indexOf(r.rarity())>=3);
+        try{long n=virtualKeys.record(p.getUniqueId(),c.id(),AdvancedRewards.RARITIES.indexOf(r.rarity())>=3,r.id(),p.getName()+" | "+(r.item().getItemMeta().hasDisplayName()?ChatColor.stripColor(r.item().getItemMeta().getDisplayName()):r.item().getType().name())+" x"+r.item().getAmount()+" | "+AdvancedRewards.rarity(r.rarity())+" | Tiền: "+r.money()+" | Stack kèm: "+r.extras().size()+" | Lệnh: "+r.commands().size());
             for(String command:getConfig().getStringList("crates."+c.id()+".milestones."+n)){
                 try{Bukkit.dispatchCommand(Bukkit.getConsoleSender(),command.replace("{player}",p.getName()).replace("{uuid}",p.getUniqueId().toString()).replaceFirst("^/",""));}catch(RuntimeException ex){getLogger().warning("Lỗi thưởng mốc: "+ex.getMessage());}
             }
@@ -209,9 +213,10 @@ public final class KongCrates extends JavaPlugin implements Listener {
             ItemStack k = p.getInventory().getItem(slot);spent=k.clone();spent.setAmount(1);
             if (k.getAmount()==1) p.getInventory().setItem(slot, null);
             else { k.setAmount(k.getAmount()-1); p.getInventory().setItem(slot,k); }
+            auditPhysical(p.getUniqueId(),p.getName(),c.id(),-1,"KEY_TAKE");
             }
             if(!advanced.deliver(p,selected)){
-                if(spent!=null)give(p,spent);else if(!changeKeys(p,p.getUniqueId(),c.id(),1))getLogger().severe("Không hoàn được key cho "+p.getUniqueId()+" / "+c.id());
+                if(spent!=null){give(p,spent);auditPhysical(p.getUniqueId(),"SYSTEM",c.id(),1,"KEY_REFUND");}else if(!changeKeys(p,p.getUniqueId(),c.id(),1))getLogger().severe("Không hoàn được key cho "+p.getUniqueId()+" / "+c.id());
                 msg(p,"Không thể cấp tiền thưởng. Đã yêu cầu hoàn chìa khóa.");return false;
             }
             if(selected.broadcast())Bukkit.broadcastMessage(color("&6[KongCrates] &e"+p.getName()+" &fđã trúng phần thưởng &6"+AdvancedRewards.rarity(selected.rarity())+" &ftừ "+c.display()));
@@ -274,6 +279,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
                 getConfig().set("crates."+a[1]+(sub.equals("rename")?".display":".key-name"),name); saveConfig(); loadCrates(); msg(s,"Đã cập nhật tên.");
             }
             case "pack" -> { if(a.length==2&&a[1].equals("export")){packs.export();msg(s,"Đã yêu cầu xuất pack, xem console để kiểm tra.");}else if(s instanceof Player p) packs.send(p);else msg(s,"Dùng /kc pack export"); }
+            case "history" -> {if(s instanceof Player p)editor.auditMenu(p,null,null);else msg(s,"Chỉ dành cho người chơi.");}
             case "editor" -> { if (s instanceof Player p) editor.list(p,0); else msg(s,"Chỉ dành cho người chơi."); }
             case "reload" -> { reloadConfig(); loadCrates(); msg(s,"Đã tải lại cấu hình."); }
             case "create" -> {
@@ -304,7 +310,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
                 try { if(a.length==4) n=Integer.parseInt(a[3]); } catch(NumberFormatException ex) { n=0; }
                 if(p==null || c==null || n<1 || n>2304) { msg(s,"Người chơi, rương hoặc số lượng không hợp lệ (1-2304)."); break; }
                 if(virtual(c.id())){if(changeKeys(s,p.getUniqueId(),c.id(),n))msg(s,"Đã cấp "+n+" chìa khóa ảo cho "+p.getName());break;}
-                int count=n; while(n>0) { int batch=Math.min(key(c,1).getMaxStackSize(),n); give(p,key(c,batch)); n-=batch; }
+                int count=n; while(n>0) { int batch=Math.min(key(c,1).getMaxStackSize(),n); givePhysical(p,c,batch,s.getName()); n-=batch; }
                 msg(s,"Đã cấp "+count+" chìa khóa cho "+p.getName());
             }
             default -> msg(s,"Lệnh không hợp lệ. Dùng /kc.");
@@ -313,7 +319,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     }
     @Override public List<String> onTabComplete(CommandSender s, Command c, String alias, String[] a) {
         List<String> options=new ArrayList<>();
-        if(a.length==1) { options.addAll(List.of("list","preview","open","keys","menu","skip")); if(s.hasPermission("kongcrates.admin")) options.addAll(List.of("editor","pack","rename","keyname","create","bind","unbind","give","vkey","reload")); }
+        if(a.length==1) { options.addAll(List.of("list","preview","open","keys","menu","skip")); if(s.hasPermission("kongcrates.admin")) options.addAll(List.of("editor","history","pack","rename","keyname","create","bind","unbind","give","vkey","reload")); }
         else if(a.length==2 && (a[0].equals("open") || a[0].equals("preview") || (a[0].equals("bind") && s.hasPermission("kongcrates.admin")))) options.addAll(crates.keySet());
         else if(s.hasPermission("kongcrates.admin") && a[0].equals("give")) { if(a.length==2) Bukkit.getOnlinePlayers().forEach(p->options.add(p.getName())); else if(a.length==3) options.addAll(crates.keySet()); }
         if(a.length==0) return List.of();
