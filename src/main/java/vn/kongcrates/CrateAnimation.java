@@ -12,8 +12,8 @@ final class CrateAnimation {
     private final Map<UUID,Session> sessions=new HashMap<>();
     private final Set<String> locations=new HashSet<>();
     CrateAnimation(KongCrates plugin){this.plugin=plugin;}
-    static final List<String> MODES=List.of("orbit","rise","instant");
-    static String label(String mode){return switch(mode){case "rise"->"Bay lên";case "instant"->"Tức thì";default->"Xoay vòng";};}
+    static final List<String> MODES=List.of("orbit","rise","spiral","pendulum","burst","roulette","instant");
+    static String label(String mode){return switch(mode){case "rise"->"Bay lên";case "spiral"->"Lốc xoáy";case "pendulum"->"Con lắc";case "burst"->"Bùng nổ";case "roulette"->"Vòng quay may mắn";case "instant"->"Tức thì";default->"Xoay vòng";};}
     boolean busy(Player p,String location){return sessions.containsKey(p.getUniqueId())||(location!=null&&locations.contains(location));}
     void start(Player p,Location center,String location,String mode,List<KongCrates.Reward> pool,KongCrates.Reward winner){
         if(mode.equals("instant"))return;
@@ -35,10 +35,20 @@ final class CrateAnimation {
             double angle=s.t*.23;
             double radius=reveal?0:s.mode.equals("rise")?0:0.85*(1-s.t/85.0);
             Location at=s.center.clone().add(Math.cos(angle)*radius,Math.min(1.35,s.t/55.0),Math.sin(angle)*radius);
+            if(!reveal){
+                double t=s.t/72.0;
+                at=switch(s.mode){
+                    case "spiral" -> s.center.clone().add(Math.cos(angle*2)*(.25+t*.8),t*1.5,Math.sin(angle*2)*(.25+t*.8));
+                    case "pendulum" -> s.center.clone().add(Math.sin(angle)*1.15,.8+Math.abs(Math.sin(angle))*.6,0);
+                    case "burst" -> s.center.clone().add(Math.cos(angle)*Math.abs(Math.sin(angle*.5)),.25+Math.abs(Math.sin(angle*.5))*1.5,Math.sin(angle)*Math.abs(Math.sin(angle*.5)));
+                    case "roulette" -> s.center.clone().add(Math.cos(angle*(2-t))*1.05,.8,Math.sin(angle*(2-t))*1.05);
+                    default -> at;
+                };
+            }
             at.setYaw((float)(s.t*9));s.item.teleport(at);s.text.teleport(at.clone().add(0,.65,0));
             if(!reveal&&s.t%6==0){s.item.setItemStack(s.pool.get((s.t/6)%s.pool.size()).item().clone());p.playSound(s.center,Sound.BLOCK_NOTE_BLOCK_HAT,.5f,1.3f);}
             if(s.t==72){s.item.setItemStack(s.winner.item().clone());s.text.text(Component.text("Phần thưởng x"+s.winner.item().getAmount()));p.playSound(s.center,Sound.ENTITY_PLAYER_LEVELUP,1f,1f);s.center.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,at,30,.4,.4,.4);}
-            if(!reveal)s.center.getWorld().spawnParticle(Particle.END_ROD,at,2,.1,.1,.1,.01);
+            if(!reveal)s.center.getWorld().spawnParticle(s.mode.equals("burst")?Particle.FLAME:s.mode.equals("spiral")?Particle.PORTAL:Particle.END_ROD,at,s.mode.equals("burst")?8:3,.1,.1,.1,.01);
         }catch(RuntimeException ex){finish(s);plugin.getLogger().warning("Hoạt ảnh bị gián đoạn: "+ex.getMessage());}
     }
     private void finish(Session s){
