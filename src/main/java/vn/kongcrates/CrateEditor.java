@@ -43,6 +43,7 @@ final class CrateEditor implements Listener {
         String addTo;
         String keyTo;
         String modelTo;
+        boolean wallet;
         Menu() {}
         public Inventory getInventory() { return inventory; }
     }
@@ -90,7 +91,7 @@ final class CrateEditor implements Listener {
         if(!exists(id)) {list(p,0);return;}
         Menu m=menu("&8Chỉnh sửa | "+id);
         button(m,10,Material.CHEST,"&aPhần thưởng",()->rewards(p,id,0),"&7Thêm, xóa hoặc chỉnh phần thưởng");
-        button(m,12,Material.TRIPWIRE_HOOK,"&eNhận chìa khóa",()->{if(exists(id)) plugin.give(p,plugin.key(plugin.crates.get(id),1));});
+        button(m,12,Material.TRIPWIRE_HOOK,"&eNhận chìa khóa",()->{if(exists(id)) {if(plugin.virtual(id))plugin.changeKeys(p,p.getUniqueId(),id,1);else plugin.give(p,plugin.key(plugin.crates.get(id),1));}});
         button(m,14,Material.ENDER_EYE,"&bXem trước",()->{if(exists(id)) plugin.preview(p,plugin.crates.get(id));});
         button(m,16,Material.PAPER,"&bĐổi tên",()->ask(p,"Nhập tên hiển thị (hỗ trợ mã màu &)",name->{if(exists(id)&&!name.isBlank()&&name.length()<=100){plugin.getConfig().set(path(id)+".display",name);save();}detail(p,id);}));
         button(m,28,Material.WRITABLE_BOOK,"&eNhân bản",()->{
@@ -156,9 +157,22 @@ final class CrateEditor implements Listener {
         button(m,24,Material.FEATHER,"&eĐộ cao",()->ask(p,"Nhập độ cao (1 đến 5 ô)",value->{try{double h=Double.parseDouble(value.replace(',','.'));if(!Double.isFinite(h)||h<1||h>5)throw new NumberFormatException();if(exists(id)){plugin.getConfig().set(base+".height",h);save();}}catch(NumberFormatException ex){plugin.msg(p,"Độ cao không hợp lệ.");}hologramMenu(p,id);}));
         button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));p.openInventory(m.inventory);
     }
+    void wallet(Player p,int page){
+        if(!p.hasPermission("kongcrates.use"))return;
+        List<String> ids=plugin.crates.keySet().stream().filter(plugin::virtual).toList();
+        int current=Math.max(0,Math.min(page,Math.max(0,(ids.size()-1)/45)));
+        Menu m=menu("&8Chìa khóa ảo của bạn");m.wallet=true;
+        for(int j=current*45;j<Math.min(ids.size(),current*45+45);j++){
+            String id=ids.get(j);long n=plugin.balance(p,id);
+            m.inventory.setItem(j%45,icon(Material.TRIPWIRE_HOOK,plugin.crates.get(id).display(),"&eSố lượng: "+(n<0?"Không khả dụng":Long.toString(n))));
+        }
+        button(m,45,Material.ARROW,"&eTrang trước",()->wallet(p,current-1));
+        button(m,53,Material.ARROW,"&eTrang sau",()->wallet(p,current+1));p.openInventory(m.inventory);
+    }
     private void keys(Player p,String id){
         if(!exists(id)){list(p,0);return;}
         Menu m=menu("&8Cài đặt chìa khóa | "+id);m.keyTo=id;m.inventory.setItem(13,plugin.key(plugin.crates.get(id),1));
+        button(m,31,Material.ENDER_CHEST,plugin.virtual(id)?"&aChìa khóa ảo":"&eChìa khóa vật lý",()->{if(exists(id)){plugin.getConfig().set(path(id)+".virtual-key",!plugin.virtual(id));save();keys(p,id);}},"&7Bấm để chuyển loại; không chuyển đổi số dư cũ");
         button(m,20,Material.NAME_TAG,"&eĐổi tên",()->ask(p,"Nhập tên chìa khóa",name->{if(exists(id)&&!name.isBlank()&&name.length()<=100){plugin.getConfig().set(path(id)+".key-name",name);save();}keys(p,id);}));
         button(m,22,Material.BOOK,"&aĐổi hình dạng",()->plugin.msg(p,"Bấm vào vật phẩm trong túi đồ của bạn."),"&7Sao chép thuộc tính, không lấy vật phẩm");
         button(m,24,Material.TRIPWIRE_HOOK,"&eKhôi phục hình dạng",()->{if(exists(id)){plugin.getConfig().set(path(id)+".key-template",null);save();}keys(p,id);});
@@ -234,7 +248,9 @@ final class CrateEditor implements Listener {
     @EventHandler public void click(InventoryClickEvent e) {
         if(!(e.getView().getTopInventory().getHolder() instanceof Menu m))return;
         e.setCancelled(true);
-        if(!(e.getWhoClicked() instanceof Player p)||!p.hasPermission("kongcrates.admin"))return;
+        if(!(e.getWhoClicked() instanceof Player p))return;
+        if(m.wallet){Runnable action=m.actions.get(e.getRawSlot());if(action!=null&&p.hasPermission("kongcrates.use"))Bukkit.getScheduler().runTask(plugin,()->{if(p.isOnline()&&p.getOpenInventory().getTopInventory().getHolder()==m)action.run();});return;}
+        if(!p.hasPermission("kongcrates.admin"))return;
         if(e.getClick()!=ClickType.LEFT && e.getClick()!=ClickType.RIGHT)return;
         int slot=e.getRawSlot();
         if(slot<0)return;
