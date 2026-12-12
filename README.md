@@ -1,7 +1,7 @@
-# KongCrates 1.0.0
+# KongCrates 1.0.1
 Plugin rương thưởng dành cho Paper 1.21.x, Java 21, Maven.
 ## Cài đặt
-Chạy `mvn clean package`, chép target/KongCrates-1.0.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
+Chạy `mvn clean package`, chép target/KongCrates-1.0.1.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
 ## Sử dụng
 - /kc editor: quản lý rương, phần thưởng, chìa khóa, vị trí và hoạt ảnh.
 - /kc create <id>: tạo rương.
@@ -44,3 +44,6 @@ Chọn loại chìa khóa trong /kc editor > Cài đặt chìa khóa. /kc keys x
 
 ## Phase 10 (1.0.0)
 Trong /kc editor > rương > Hoạt ảnh > Màu sắc và âm thanh: chọn 7 bảng màu, mật độ 0–3, tên Sound hoặc none. Giữ 23 chế độ. Hologram key cá nhân trong 24 block (hologram.show-keys: false để tắt), cache số dư làm mới 5 giây. limits.animations mặc định 24 phiên. /kc backup lưu config.yml, vi.yml và snapshot SQLite; MySQL dùng mysqldump riêng. Khôi phục thủ công: tắt server, sao lưu dữ liệu hiện có, thay file từ cùng thư mục backup rồi bật server. vi.yml hiện chỉ hỗ trợ prefix và ghi đè thông báo bằng khóa Base64 URL-safe của nội dung gốc UTF-8; GUI vẫn dùng tiếng Việt tích hợp. Nhập cancel/huy/hủy để thoát nhập chat. Các truy vấn ghi và lịch sử vẫn đồng bộ; chưa có giao dịch nguyên tử với inventory/Vault/console. Cần kiểm thử trực tiếp trước khi dùng production. Không có Animation Studio.
+
+## Phase 10.1
+Tám hoạt ảnh từng dùng BlockDisplay nay dùng ItemDisplay sao chép icon phần thưởng thực tế của rương, giữ metadata và tỷ lệ đồng nhất. Thêm tám hoạt ảnh: lốc báu vật, đồng hồ cát, cánh bướm, chòm sao, sóng vật phẩm, đoàn tàu báu vật, quỹ đạo nguyên tử, hội tụ ánh sáng. Tổng 31 chế độ (30 hoạt ảnh và tức thì). Thống kê bỏ lore gốc và ẩn thuộc tính vật phẩm trên bản sao GUI; giữ số lần trúng, tỷ lệ thực tế và cấu hình. Không đổi model thân rương, cơ chế cấp thưởng hoặc database. Cần kiểm thử hình ảnh trong game.
