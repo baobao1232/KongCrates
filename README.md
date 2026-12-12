@@ -1,7 +1,7 @@
-# KongCrates 0.8.0
+# KongCrates 0.9.0
 Plugin rương thưởng dành cho Paper 1.21.x, Java 21, Maven.
 ## Cài đặt
-Chạy `mvn clean package`, chép target/KongCrates-0.8.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
+Chạy `mvn clean package`, chép target/KongCrates-0.9.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
 ## Sử dụng
 - /kc editor: quản lý rương, phần thưởng, chìa khóa, vị trí và hoạt ảnh.
 - /kc create <id>: tạo rương.
@@ -38,3 +38,6 @@ Chọn loại chìa khóa trong /kc editor > Cài đặt chìa khóa. /kc keys x
 
 ## Phase 08
 /kc menu: menu người chơi, số key, lượt mở, mở 1/5/10 khi đứng gần rương. /kc skip bật/tắt hoạt ảnh. Editor hiển thị model hiện tại và block bind. Bảo hiểm và mốc thưởng chỉnh trong editor; bảo hiểm chỉ chọn Huyền thoại/Thần thoại, cần có ít nhất một phần thưởng loại này. Thống kê bắt đầu từ phiên bản này. PlaceholderAPI tùy chọn: %kongcrates_keys_vip%, %kongcrates_opens_vip%, %kongcrates_pity_vip% (thay vip bằng ID rương). Placeholder chỉ trả dữ liệu trên main thread; async trả chuỗi rỗng. Hologram số key theo từng người và âm thanh tùy chỉnh chưa triển khai. SQL và mở nhiều rương vẫn đồng bộ; chưa có giao dịch nguyên tử giữa các hệ thống.
+
+## Phase 09
+/kc history hoặc Nhật ký trong /kc editor: lọc theo UUID/tên đã cache, ID rương, lịch sử mở và thay đổi key, phân trang. Thống kê tỷ lệ trúng thực tế từ dữ liệu ghi nhận kể từ 0.9.0; không hồi tạo lịch sử cũ. Nhật ký key vật lý chỉ theo các thao tác của KongCrates, không theo trao đổi bên ngoài. Danh sách rương trong editor dùng item model hiện tại (model ghép dùng icon đại diện). Thêm 8 hoạt ảnh BlockDisplay: máy quay dọc, cổng kho báu, lồng hắc ám, trụ ánh sáng, pha lê nở, băng vỡ, máy cơ khí, vòng thiên quang. SQL vẫn đồng bộ; chưa có rollback nguyên tử giữa database và inventory/plugin khác.
