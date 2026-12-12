@@ -112,13 +112,25 @@ public final class KongCrates extends JavaPlugin implements Listener {
         }
         p.openInventory(h.inventory);
     }
-    void testRoll(Player p, Crate c) {
+    void testRoll(Player p, Crate c, String location) {
         if (!p.hasPermission("kongcrates.admin") || c.rewards().isEmpty()) { msg(p,"Chưa có phần thưởng hoặc không có quyền."); return; }
-        if(animations.busy(p,null)){msg(p,"&cĐang mở rương.");return;}
-        Reward r = roll(c); p.closeInventory(); animations.start(p,p.getLocation().add(0,1,0),null,animationMode(c.id()),c.rewards(),r); msg(p,"&bMở thử: "+r.item().getAmount()+" x "+r.item().getType().name()+" (không nhận vật phẩm)");
-        p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
+        if(!c.id().equals(bindings.get(location))){msg(p,"Vị trí không thuộc rương đang chỉnh sửa.");return;}
+        if(animations.busy(p,location)){msg(p,"Rương đang được mở.");return;}
+        Location center;
+        try{
+            String[] a=location.split("_");
+            World w=Bukkit.getWorld(UUID.fromString(a[0]));
+            if(w==null||!w.equals(p.getWorld())){msg(p,"Hãy đến thế giới của rương để mở thử.");return;}
+            int x=Integer.parseInt(a[1]),y=Integer.parseInt(a[2]),z=Integer.parseInt(a[3]);
+            center=new Location(w,x+.5,y+(models.type(c.id()).equals("vanilla")?1.05:1.8),z+.5);
+            if(!w.isChunkLoaded(x>>4,z>>4)||p.getLocation().distanceSquared(center)>1024){msg(p,"Hãy đến gần vị trí rương (trong 32 ô).");return;}
+        }catch(RuntimeException ex){msg(p,"Vị trí rương không hợp lệ.");return;}
+        Reward r=roll(c); p.closeInventory();
+        animations.start(p,center,location,animationMode(c.id()),c.rewards(),r);
+        msg(p,"&bĐang mở thử rương "+c.display()+" (không mất chìa khóa, không nhận thưởng).");
+        if(animationMode(c.id()).equals("instant"))msg(p,"Kết quả thử: "+r.item().getAmount()+" x "+r.item().getType().name());
     }
-    private Reward roll(Crate c) {
+        private Reward roll(Crate c) {
         double total=c.rewards().stream().mapToDouble(Reward::weight).sum();
         double value=ThreadLocalRandom.current().nextDouble(total);
         for(Reward r:c.rewards()){value-=r.weight();if(value<0)return r;}
