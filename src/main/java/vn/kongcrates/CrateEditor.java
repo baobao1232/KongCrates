@@ -110,19 +110,42 @@ final class CrateEditor implements Listener {
         button(m,32,Material.COMPASS,"&eGắn vị trí",()->{p.closeInventory();bindMode.put(p.getUniqueId(),id);plugin.msg(p,"Nhấn chuột phải vào block để gắn rương. /kc editor để hủy."); Bukkit.getScheduler().runTaskLater(plugin,()->bindMode.remove(p.getUniqueId(),id),600L); });
         button(m,34,Material.NAME_TAG,"&eCài đặt chìa khóa",()->keys(p,id));
         button(m,38,Material.BLAZE_POWDER,"&eHoạt ảnh: "+CrateAnimation.label(plugin.animationMode(id)),()->animationMenu(p,id),"&7Bấm để chọn hoạt ảnh");
-        button(m,42,Material.GOLD_BLOCK,"&eModel rương",()->modelMenu(p,id));
+        m.inventory.setItem(42,currentModel(id));m.actions.put(42,()->modelMenu(p,id));
         button(m,40,Material.OAK_SIGN,"&bChữ nổi",()->hologramMenu(p,id));
         button(m,36,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))testLocations(p,id,0);},"&7Không mất chìa khóa và không nhận thưởng");
         button(m,49,Material.ARROW,"&eQuay lại",()->list(p,0));
         p.openInventory(m.inventory);
     }
+    private ItemStack currentModel(String id){
+        String type=plugin.models.type(id);
+        ItemStack item=type.equals("custom")?plugin.getConfig().getItemStack(path(id)+".model.item"):null;
+        List<String> lore=new ArrayList<>();
+        lore.add(plugin.color("&7Loại: &e"+CrateModels.label(type)));
+        int count=0;
+        for(var e:plugin.bindings.entrySet()){
+            if(!e.getValue().equals(id))continue;count++;
+            if(count>5)continue;
+            try{String[] a=e.getKey().split("_");World w=Bukkit.getWorld(UUID.fromString(a[0]));int x=Integer.parseInt(a[1]),y=Integer.parseInt(a[2]),z=Integer.parseInt(a[3]);
+                lore.add(plugin.color("&7"+(w==null?"Thế giới chưa tải":w.getName())+" | "+x+", "+y+", "+z));
+                if(w!=null&&w.isChunkLoaded(x>>4,z>>4)){Material mat=w.getBlockAt(x,y,z).getType();lore.add(plugin.color("&8Block gốc: "+mat.name()));if(type.equals("vanilla")&&item==null&&mat.isItem()&&!mat.isAir())item=new ItemStack(mat);}
+            }catch(RuntimeException ignored){}
+        }
+        lore.add(plugin.color("&7Số vị trí đã gắn: "+count));
+        if(count==0)lore.add(plugin.color("&cChưa gắn vị trí"));
+        if(item==null)item=new ItemStack(switch(type){case "wood"->Material.SPRUCE_PLANKS;case "gold"->Material.GOLD_BLOCK;case "crystal"->Material.AMETHYST_BLOCK;case "dark"->Material.CRYING_OBSIDIAN;case "custom"->Material.PAPER;default->Material.CHEST;});
+        item=item.clone();item.setAmount(1);ItemMeta meta=item.getItemMeta();
+        List<String> original=meta.hasLore()?new ArrayList<>(meta.getLore()):new ArrayList<>();
+        if(meta.hasDisplayName())original.add(plugin.color("&7Vật phẩm: ")+meta.getDisplayName());
+        original.addAll(lore);original.add(plugin.color("&eBấm để chỉnh model"));
+        meta.setDisplayName(plugin.color("&6Model hiện tại"));meta.setLore(original);item.setItemMeta(meta);return item;
+    }
     private void modelMenu(Player p,String id){
         if(!exists(id)){list(p,0);return;}
-        Menu m=menu("&8Model rương");m.modelTo=id;String base=path(id)+".model";
+        Menu m=menu("&8Model rương");m.inventory.setItem(4,currentModel(id));m.modelTo=id;String base=path(id)+".model";
         Material[] icons={Material.CHEST,Material.SPRUCE_PLANKS,Material.GOLD_BLOCK,Material.AMETHYST_BLOCK,Material.CRYING_OBSIDIAN,Material.PAPER};
         for(int j=0;j<CrateModels.TYPES.size();j++){String type=CrateModels.TYPES.get(j);button(m,10+j,icons[j],"&e"+CrateModels.label(type),()->{if(exists(id)){if(type.equals("custom")&&plugin.getConfig().getItemStack(base+".item")==null){plugin.msg(p,"Bấm vật phẩm trong túi đồ để chọn model.");return;}plugin.getConfig().set(base+".type",type);save();modelMenu(p,id);}},type.equals(plugin.models.type(id))?"&aĐang dùng":"&7Bấm để chọn");}
         button(m,22,Material.FEATHER,"&eKích thước: "+plugin.getConfig().getDouble(base+".scale",1),()->ask(p,"Nhập kích thước 0.5 đến 1.5",value->{try{double n=Double.parseDouble(value.replace(',','.'));if(!Double.isFinite(n)||n<.5||n>1.5)throw new NumberFormatException();if(exists(id)){plugin.getConfig().set(base+".scale",n);save();}}catch(NumberFormatException ex){plugin.msg(p,"Kích thước không hợp lệ.");}modelMenu(p,id);}));
-        button(m,24,Material.BOOK,"&bModel từ túi đồ",()->plugin.msg(p,"Bấm vật phẩm custom model trong túi đồ để sao chép."),"&7Model hiển thị trên block đã gắn");
+        button(m,24,Material.BOOK,"&bModel từ túi đồ",()->plugin.msg(p,"Bấm vật phẩm custom model trong túi đồ để sao chép."),"&7Model thay thế hình ảnh block đã gắn");
         button(m,31,Material.PAPER,"&eModel mẫu resource pack",()->{if(exists(id)){ItemStack i=new ItemStack(Material.PAPER);ItemMeta meta=i.getItemMeta();meta.setCustomModelData(735001);i.setItemMeta(meta);plugin.getConfig().set(base+".item",i);plugin.getConfig().set(base+".type","custom");save();modelMenu(p,id);}},"&7Cần cài pack mẫu trước");
         button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));p.openInventory(m.inventory);
     }
