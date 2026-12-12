@@ -5,17 +5,43 @@ import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.inventory.*;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.block.Action;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.configuration.ConfigurationSection;
 
 final class CrateEditor implements Listener {
     private final KongCrates plugin;
+    private final Map<UUID,Consumer<String>> inputs = new ConcurrentHashMap<>();
+    private final Map<UUID,String> bindMode = new HashMap<>();
+    private void ask(Player p,String prompt,Consumer<String> action) {
+        p.closeInventory(); bindMode.remove(p.getUniqueId()); inputs.put(p.getUniqueId(),action);
+        plugin.msg(p,prompt+" (type cancel to abort)");
+        Bukkit.getScheduler().runTaskLater(plugin,()->inputs.remove(p.getUniqueId(),action),1200L);
+    }
+    @EventHandler(priority=EventPriority.LOWEST) public void chat(AsyncPlayerChatEvent e) {
+        Player p=e.getPlayer(); Consumer<String> action=inputs.remove(p.getUniqueId()); if(action==null)return;
+        e.setCancelled(true); String value=e.getMessage().trim();
+        Bukkit.getScheduler().runTask(plugin,()->{if(!p.isOnline()||!p.hasPermission("kongcrates.admin"))return; if(value.equalsIgnoreCase("cancel")){list(p,0);return;} action.accept(value);});
+    }
+    @EventHandler public void quit(PlayerQuitEvent e){inputs.remove(e.getPlayer().getUniqueId());bindMode.remove(e.getPlayer().getUniqueId());}
+    @EventHandler(priority=EventPriority.LOWEST) public void bind(PlayerInteractEvent e){
+        Player p=e.getPlayer(); String id=bindMode.get(p.getUniqueId());
+        if(id==null||e.getHand()!=EquipmentSlot.HAND||e.getAction()!=Action.RIGHT_CLICK_BLOCK||e.getClickedBlock()==null)return;
+        bindMode.remove(p.getUniqueId()); if(!p.hasPermission("kongcrates.admin")||!exists(id))return;
+        e.setCancelled(true); plugin.getConfig().set("bindings."+plugin.blockId(e.getClickedBlock()),id);save();plugin.msg(p,"Bound "+id); Bukkit.getScheduler().runTask(plugin,()->{if(p.isOnline()&&p.hasPermission("kongcrates.admin"))detail(p,id);});
+    }
     CrateEditor(KongCrates plugin) { this.plugin = plugin; }
     private static final class Menu implements InventoryHolder {
         Inventory inventory;
         final Map<Integer,Runnable> actions = new HashMap<>();
         String addTo;
+        String keyTo;
         Menu() {}
         public Inventory getInventory() { return inventory; }
     }
@@ -41,6 +67,7 @@ final class CrateEditor implements Listener {
         String id; do { id=prefix+UUID.randomUUID().toString().substring(0,8); } while(plugin.getConfig().contains(path(id))); return id;
     }
     void list(Player p,int page) {
+        inputs.remove(p.getUniqueId()); bindMode.remove(p.getUniqueId());
         List<String> ids = new ArrayList<>(plugin.crates.keySet());
         int current=Math.max(0,Math.min(page,Math.max(0,(ids.size()-1)/45)));
         Menu m=menu("&8KongCrates | Crates");
@@ -50,8 +77,10 @@ final class CrateEditor implements Listener {
         }
         button(m,45,Material.ARROW,"&ePrevious",()->list(p,current-1));
         button(m,49,Material.EMERALD,"&aCreate crate",()->{
-            String id=newId("crate_"); plugin.getConfig().set(path(id)+".display","&a"+id);
-            plugin.getConfig().createSection(path(id)+".rewards"); save(); detail(p,id);
+            ask(p,"Enter a unique crate ID (lowercase letters, numbers, _ or -)",id->{
+                if(!id.matches("[a-z0-9_-]{1,32}")||plugin.getConfig().contains(path(id))){plugin.msg(p,"Invalid or duplicate ID.");list(p,0);return;}
+                plugin.getConfig().set(path(id)+".display","&a"+id);plugin.getConfig().createSection(path(id)+".rewards");save();detail(p,id);
+            });
         });
         button(m,53,Material.ARROW,"&eNext",()->list(p,current+1));
         p.openInventory(m.inventory);
@@ -62,7 +91,7 @@ final class CrateEditor implements Listener {
         button(m,10,Material.CHEST,"&aRewards",()->rewards(p,id,0),"&7Add, remove or edit rewards");
         button(m,12,Material.TRIPWIRE_HOOK,"&eGive key",()->{if(exists(id)) plugin.give(p,plugin.key(plugin.crates.get(id),1));});
         button(m,14,Material.ENDER_EYE,"&bPreview",()->{if(exists(id)) plugin.preview(p,plugin.crates.get(id));});
-        button(m,16,Material.PAPER,"&bRename",()->{p.closeInventory(); plugin.msg(p,"Use /kc rename "+id+" <display name>");});
+        button(m,16,Material.PAPER,"&bRename",()->ask(p,"Enter display name (supports & colors)",name->{if(exists(id)&&!name.isBlank()&&name.length()<=100){plugin.getConfig().set(path(id)+".display",name);save();}detail(p,id);}));
         button(m,28,Material.WRITABLE_BOOK,"&eDuplicate",()->{
             if(!exists(id)) return;
             String copy=newId("copy_");
@@ -73,10 +102,19 @@ final class CrateEditor implements Listener {
             save(); detail(p,copy);
         });
         button(m,30,Material.REDSTONE_BLOCK,"&cDelete crate",()->confirm(p,id));
-        button(m,32,Material.COMPASS,"&eBind location",()->{p.closeInventory();plugin.msg(p,"Look at a block and use /kc bind "+id);});
-        button(m,34,Material.NAME_TAG,"&eKey settings",()->{p.closeInventory();plugin.msg(p,"Use /kc keyname "+id+" <name>");});
+        button(m,32,Material.COMPASS,"&eBind location",()->{p.closeInventory();bindMode.put(p.getUniqueId(),id);plugin.msg(p,"Right-click a block to bind. /kc editor cancels."); Bukkit.getScheduler().runTaskLater(plugin,()->bindMode.remove(p.getUniqueId(),id),600L); });
+        button(m,34,Material.NAME_TAG,"&eKey settings",()->keys(p,id));
+        button(m,36,Material.EXPERIENCE_BOTTLE,"&bTest roll",()->{if(exists(id))plugin.testRoll(p,plugin.crates.get(id));},"&7No key consumed or reward granted");
         button(m,49,Material.ARROW,"&eBack",()->list(p,0));
         p.openInventory(m.inventory);
+    }
+    private void keys(Player p,String id){
+        if(!exists(id)){list(p,0);return;}
+        Menu m=menu("&8Key settings | "+id);m.keyTo=id;m.inventory.setItem(13,plugin.key(plugin.crates.get(id),1));
+        button(m,20,Material.NAME_TAG,"&eChange name",()->ask(p,"Enter key name",name->{if(exists(id)&&!name.isBlank()&&name.length()<=100){plugin.getConfig().set(path(id)+".key-name",name);save();}keys(p,id);}));
+        button(m,22,Material.BOOK,"&aChange appearance",()->plugin.msg(p,"Click a material in your own inventory."),"&7Copies item metadata; does not take your item");
+        button(m,24,Material.TRIPWIRE_HOOK,"&eReset appearance",()->{if(exists(id)){plugin.getConfig().set(path(id)+".key-template",null);save();}keys(p,id);});
+        button(m,49,Material.ARROW,"&eBack",()->detail(p,id));p.openInventory(m.inventory);
     }
     private void confirm(Player p,String id) {
         Menu m=menu("&4Delete | "+id);
@@ -121,7 +159,7 @@ final class CrateEditor implements Listener {
             double old=plugin.getConfig().getDouble(base+".weight");
             plugin.getConfig().set(base+".weight",Math.max(0.01,Math.min(1000000,old+d))); save();reward(p,id,rid);
         });}
-        button(m,22,Material.PAPER,"&eWeight: "+r.weight(),()->{});
+        button(m,22,Material.PAPER,"&eWeight: "+r.weight(),()->ask(p,"Enter weight (0.01 to 1000000)",value->{try{double w=Double.parseDouble(value);if(!Double.isFinite(w)||w<0.01||w>1000000)throw new NumberFormatException();if(plugin.getConfig().contains(base)){plugin.getConfig().set(base+".weight",w);save();}}catch(NumberFormatException ex){plugin.msg(p,"Invalid weight.");}reward(p,id,rid);}));
         for(int d:new int[]{-1,1}) button(m,d<0?29:33,Material.HOPPER,"&eAmount "+(d>0?"+1":"-1"),()->{
             if(!exists(id))return;
             var live=plugin.crates.get(id).rewards().stream().filter(x->x.id().equals(rid)).findFirst().orElse(null);if(live==null)return;
@@ -139,6 +177,11 @@ final class CrateEditor implements Listener {
         int slot=e.getRawSlot();
         if(slot<0)return;
         if(slot>=m.inventory.getSize()) {
+            if(m.keyTo!=null && exists(m.keyTo)){
+                ItemStack item=e.getCurrentItem();if(item==null||item.getType().isAir())return;
+                ItemStack copy=item.clone();copy.setAmount(1);
+                Bukkit.getScheduler().runTask(plugin,()->{if(p.isOnline()&&p.hasPermission("kongcrates.admin")&&p.getOpenInventory().getTopInventory().getHolder()==m&&exists(m.keyTo)){plugin.getConfig().set(path(m.keyTo)+".key-template",copy);save();keys(p,m.keyTo);}});return;
+            }
             if(m.addTo==null || !exists(m.addTo))return;
             ItemStack item=e.getCurrentItem();
             if(item==null||item.getType().isAir()||item.getAmount()<1||item.getAmount()>item.getMaxStackSize())return;
