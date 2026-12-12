@@ -1,7 +1,7 @@
-# KongCrates 0.4.0
+# KongCrates 0.5.0
 Plugin rương thưởng dành cho Paper 1.21.x, Java 21, Maven.
 ## Cài đặt
-Chạy `mvn clean package`, chép target/KongCrates-0.4.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
+Chạy `mvn clean package`, chép target/KongCrates-0.5.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
 ## Sử dụng
 - /kc editor: quản lý rương, phần thưởng, chìa khóa, vị trí và hoạt ảnh.
 - /kc create <id>: tạo rương.
@@ -20,3 +20,6 @@ Chưa có model rương mở nắp riêng, resource pack, chìa khóa ảo hoặ
 
 ## Phase 04
 Chỉnh tỉ lệ trúng trực tiếp trong GUI; các phần thưởng khác tự điều chỉnh theo tỉ lệ tương đối. Với một phần thưởng, xác suất là 100%. Thêm lốc xoáy, con lắc, bùng nổ và vòng quay may mắn. Chữ nổi và particle tự cập nhật ở các vị trí đã gắn, chỉ trong chunk đang tải. Chưa có model mở nắp riêng.
+
+## Phase 05
+Trong /kc editor chọn rương > Model rương. Có 4 model ghép BlockDisplay (gỗ, hoàng kim, pha lê, hắc ám) với nắp mở khi chạy hoạt ảnh, hoặc giữ block gốc. Model nằm trên block đã gắn; tương tác với block bên dưới. Model vật phẩm riêng sao chép từ túi đồ; chỉ nghiêng/nâng khi mở, không có khớp nắp riêng. Kích thước 0.5–1.5. Có thể dùng mẫu giấy CustomModelData 735001. /kc pack export xuất 2 ZIP mẫu vào plugins/KongCrates/resourcepacks, dành cho client 1.21–1.21.3 và 1.21.4; bản mới hơn cần pack phù hợp. Pack mẫu dùng texture vanilla, có thể xung đột với pack khác sửa paper.json; cần merge. Đưa ZIP lên hosting HTTP(S) trực tiếp, đặt resource-pack.url và resource-pack.sha1 (SHA-1 của ZIP), bật auto-send nếu muốn gửi lúc vào server. /kc pack gửi thử cho admin. Không có hosting tự động. Không cần pack cho 4 model BlockDisplay. Chưa kiểm thử trực tiếp trên server.
