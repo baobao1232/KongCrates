@@ -16,9 +16,25 @@ final class CrateModels {
     private final Map<String,Model> models=new HashMap<>();
     private final Set<String> opened=new HashSet<>();
     private BukkitTask task;
+    private final Map<UUID,Set<String>> hidden=new HashMap<>();
+    private final Map<UUID,String> hitboxes=new HashMap<>();
+    String binding(Entity e){return hitboxes.get(e.getUniqueId());}
+    private Location blockLocation(String key){try{String[] p=key.split("_");World w=Bukkit.getWorld(UUID.fromString(p[0]));return w==null?null:new Location(w,Integer.parseInt(p[1]),Integer.parseInt(p[2]),Integer.parseInt(p[3]));}catch(RuntimeException ex){return null;}}
+    private void restore(Player p,String key){Location at=blockLocation(key);if(at!=null&&p.getWorld().equals(at.getWorld())&&at.getWorld().isChunkLoaded(at.getBlockX()>>4,at.getBlockZ()>>4))p.sendBlockChange(at,at.getBlock().getBlockData());}
+    private void syncHidden(){
+        hidden.keySet().removeIf(id->Bukkit.getPlayer(id)==null);
+        for(Player p:Bukkit.getOnlinePlayers()){
+            Set<String> old=hidden.computeIfAbsent(p.getUniqueId(),id->new HashSet<>()),next=new HashSet<>();
+            for(String key:models.keySet()){Location at=blockLocation(key);if(at==null||!p.getWorld().equals(at.getWorld())||p.getLocation().distanceSquared(at)>128*128)continue;
+                p.sendBlockChange(at,Material.BARRIER.createBlockData());next.add(key);
+            }
+            for(String key:old)if(!next.contains(key))restore(p,key);
+            hidden.put(p.getUniqueId(),next);
+        }
+    }
     CrateModels(KongCrates plugin){this.plugin=plugin;}
     void start(){task=Bukkit.getScheduler().runTaskTimer(plugin,this::refresh,1L,10L);}
-    void stop(){if(task!=null)task.cancel();models.values().forEach(Model::remove);models.clear();opened.clear();}
+    void stop(){if(task!=null)task.cancel();for(Player p:Bukkit.getOnlinePlayers())for(String key:hidden.getOrDefault(p.getUniqueId(),Set.of()))restore(p,key);hidden.clear();models.values().forEach(Model::remove);models.clear();hitboxes.clear();opened.clear();}
     String type(String id){String s=plugin.getConfig().getString("crates."+id+".model.type","vanilla");return TYPES.contains(s)?s:"vanilla";}
     void lid(String location,boolean open){if(location==null)return;if(open)opened.add(location);else opened.remove(location);Model m=models.get(location);if(m!=null)m.pose(open);}
     private void refresh(){
@@ -32,7 +48,7 @@ final class CrateModels {
                 int x=Integer.parseInt(p[1]),y=Integer.parseInt(p[2]),z=Integer.parseInt(p[3]);
                 if(!w.isChunkLoaded(x>>4,z>>4))continue;
                 float scale=(float)plugin.getConfig().getDouble(base+".scale",1);if(!Float.isFinite(scale))scale=1;scale=Math.max(.5f,Math.min(1.5f,scale));
-                Location at=new Location(w,x+.5,y+1,z+.5);
+                Location at=new Location(w,x+.5,y,z+.5);
                 ItemStack item=plugin.getConfig().getItemStack(base+".item");
                 if(type.equals("custom")&&(item==null||item.getType().isAir()))continue;
                 int signature=Objects.hash(id,type,scale,item);
@@ -44,13 +60,16 @@ final class CrateModels {
             }catch(RuntimeException ex){plugin.getLogger().warning("Không thể hiển thị model "+key+": "+ex.getMessage());}
         }
         var it=models.entrySet().iterator();while(it.hasNext()){var e=it.next();if(!keep.contains(e.getKey())){e.getValue().remove();it.remove();}}
+        hitboxes.clear();for(var e:models.entrySet())if(e.getValue().hitbox!=null)hitboxes.put(e.getValue().hitbox.getUniqueId(),e.getKey());
+        syncHidden();
     }
     private static final class Model{
         final List<Display> parts=new ArrayList<>();
-        final int signature; final float scale; BlockDisplay top,lock; ItemDisplay custom;
+        final int signature; final float scale; BlockDisplay top,lock; ItemDisplay custom; Interaction hitbox;
         Model(Location at,String type,float scale,ItemStack item,int signature){
             this.scale=scale;this.signature=signature;
             try{
+                hitbox=at.getWorld().spawn(at,Interaction.class,e->{e.setPersistent(false);e.setInteractionWidth(Math.max(1,scale));e.setInteractionHeight(Math.max(1,scale));e.setResponsive(true);});
                 if(type.equals("custom")){
                     custom=at.getWorld().spawn(at.clone().add(0,.5*scale,0),ItemDisplay.class,d->{d.setPersistent(false);d.setItemStack(item.clone());d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);d.setInterpolationDuration(5);});
                     parts.add(custom);custom.setTransformation(transform(0,0,0,scale,scale,scale,0));return;
@@ -78,7 +97,7 @@ final class CrateModels {
             top.setInterpolationDelay(0);
             top.setTransformation(transform(-.48f*scale,.46f*scale+(float)Math.sin(angle)*.74f*scale,z-(float)Math.cos(angle)*.74f*scale,.96f*scale,.19f*scale,.74f*scale,angle));
         }
-        boolean valid(){return !parts.isEmpty()&&parts.stream().allMatch(Entity::isValid);}
-        void remove(){parts.forEach(Entity::remove);parts.clear();}
+        boolean valid(){return hitbox!=null&&hitbox.isValid()&&!parts.isEmpty()&&parts.stream().allMatch(Entity::isValid);}
+        void remove(){if(hitbox!=null)hitbox.remove();parts.forEach(Entity::remove);parts.clear();}
     }
 }
