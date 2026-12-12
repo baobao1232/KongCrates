@@ -1,7 +1,7 @@
-# KongCrates 0.5.2
+# KongCrates 0.6.0
 Plugin rương thưởng dành cho Paper 1.21.x, Java 21, Maven.
 ## Cài đặt
-Chạy `mvn clean package`, chép target/KongCrates-0.5.2.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
+Chạy `mvn clean package`, chép target/KongCrates-0.6.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
 ## Sử dụng
 - /kc editor: quản lý rương, phần thưởng, chìa khóa, vị trí và hoạt ảnh.
 - /kc create <id>: tạo rương.
@@ -29,3 +29,6 @@ Thêm 8 hoạt ảnh nhiều vật phẩm: thiên hà, xoắn kép, đài phun b
 
 ## Phase 05.2
 Model nằm ngay tại block bind, không đặt phía trên nữa. Block thật và dữ liệu của nó giữ nguyên trên server; người chơi gần rương nhận block barrier ảo và model có Interaction hitbox. Khi bỏ model hoặc unbind, plugin gửi lại block thật. Collision vật lý vẫn theo block thật; creative cầm barrier có thể thấy biểu tượng barrier. Chưa kiểm thử trực tiếp trên client. Các tọa độ và hoạt ảnh cũ giữ nguyên.
+
+## Phase 06
+Chọn loại chìa khóa trong /kc editor > Cài đặt chìa khóa. /kc keys xem ví ảo. /kc give cấp theo loại hiện tại. /kc vkey give|take|check <player> <id> <amount> (check dùng 0). SQLite mặc định; MySQL cần tạo database và cấu hình URL, user, password rồi restart. Driver được Paper tải từ Maven Central. Chuyển loại không tự chuyển đổi chìa khóa cũ. Phần thưởng phóng lớn 2.3 lần khi công bố, giữ khoảng 3.4 giây. Chế độ tức thì không trình diễn. SQL đồng bộ trên main thread, chưa phù hợp server tải lớn; chưa có giao dịch nguyên tử giữa SQL và inventory.
