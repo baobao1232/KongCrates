@@ -18,8 +18,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class KongCrates extends JavaPlugin implements Listener {
     private NamespacedKey keyTag;
-    private final Map<String, Crate> crates = new LinkedHashMap<>();
-    private final Map<String, String> bindings = new HashMap<>();
+    private CrateEditor editor;
+    final Map<String, Crate> crates = new LinkedHashMap<>();
+    final Map<String, String> bindings = new HashMap<>();
     private final Set<UUID> opening = new HashSet<>();
     record Reward(String id, ItemStack item, double weight) {}
     record Crate(String id, String display, List<Reward> rewards) {}
@@ -31,10 +32,12 @@ public final class KongCrates extends JavaPlugin implements Listener {
         keyTag = new NamespacedKey(this, "crate_key");
         saveDefaultConfig();
         loadCrates();
+        editor = new CrateEditor(this);
+        getServer().getPluginManager().registerEvents(editor, this);
         getServer().getPluginManager().registerEvents(this, this);
         getLogger().info("Loaded " + crates.size() + " crates.");
     }
-    private void loadCrates() {
+    void loadCrates() {
         crates.clear(); bindings.clear();
         ConfigurationSection root = getConfig().getConfigurationSection("crates");
         if (root != null) for (String id : root.getKeys(false)) {
@@ -45,17 +48,18 @@ public final class KongCrates extends JavaPlugin implements Listener {
             ConfigurationSection rs = c.getConfigurationSection("rewards");
             if (rs != null) for (String rid : rs.getKeys(false)) {
                 String p = rid + ".";
-                Material m = Material.matchMaterial(rs.getString(p+"item", "AIR"));
+                ItemStack custom = rs.getItemStack(p+"stack");
+                Material m = custom != null ? custom.getType() : Material.matchMaterial(rs.getString(p+"item", "AIR"));
                 double weight = rs.getDouble(p+"weight");
-                int amount = rs.getInt(p+"amount", 1);
+                int amount = custom != null ? custom.getAmount() : rs.getInt(p+"amount", 1);
                 if (m == null || m.isAir() || !m.isItem() || !Double.isFinite(weight) || weight <= 0 || amount < 1 || amount > m.getMaxStackSize()) {
                     getLogger().warning("Invalid reward: " + id + "/" + rid); continue;
                 }
                 if (rewards.size() >= 54) { getLogger().warning("Reward limit reached for " + id); break; }
-                rewards.add(new Reward(rid, new ItemStack(m, amount), weight));
+                rewards.add(new Reward(rid, custom != null ? custom.clone() : new ItemStack(m, amount), weight));
             }
             double total = rewards.stream().mapToDouble(Reward::weight).sum();
-            if (rewards.isEmpty() || !Double.isFinite(total)) { getLogger().warning("No valid reward pool: " + id); continue; }
+            if (!Double.isFinite(total)) { getLogger().warning("No valid reward pool: " + id); continue; }
             crates.put(id, new Crate(id, color(c.getString("display", id)), List.copyOf(rewards)));
         }
         ConfigurationSection bs = getConfig().getConfigurationSection("bindings");
@@ -64,10 +68,10 @@ public final class KongCrates extends JavaPlugin implements Listener {
             if (id != null && crates.containsKey(id)) bindings.put(b, id);
         }
     }
-    private String color(String s) { return ChatColor.translateAlternateColorCodes('&', s); }
-    private void msg(CommandSender s, String m) { s.sendMessage(color("&6[KongCrates] &r" + m)); }
+    String color(String s) { return ChatColor.translateAlternateColorCodes('&', s); }
+    void msg(CommandSender s, String m) { s.sendMessage(color("&6[KongCrates] &r" + m)); }
     private String blockId(Block b) { return b.getWorld().getUID()+"_"+b.getX()+"_"+b.getY()+"_"+b.getZ(); }
-    private ItemStack key(Crate c, int amount) {
+    ItemStack key(Crate c, int amount) {
         ItemStack i = new ItemStack(Material.TRIPWIRE_HOOK, amount);
         ItemMeta m = i.getItemMeta();
         m.setDisplayName(c.display()+" Key");
@@ -79,10 +83,11 @@ public final class KongCrates extends JavaPlugin implements Listener {
         return i != null && i.getType() == Material.TRIPWIRE_HOOK && i.hasItemMeta()
             && c.id().equals(i.getItemMeta().getPersistentDataContainer().get(keyTag, PersistentDataType.STRING));
     }
-    private void give(Player p, ItemStack i) {
+    void give(Player p, ItemStack i) {
         for (ItemStack rest : p.getInventory().addItem(i.clone()).values()) p.getWorld().dropItemNaturally(p.getLocation(), rest);
     }
-    private void preview(Player p, Crate c) {
+    void preview(Player p, Crate c) {
+        if (c.rewards().isEmpty()) { msg(p,"No rewards configured."); return; }
         Preview h = new Preview();
         h.inventory = Bukkit.createInventory(h, Math.max(9, ((c.rewards().size()+8)/9)*9), c.display());
         double total = c.rewards().stream().mapToDouble(Reward::weight).sum();
@@ -95,6 +100,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     }
     private void open(Player p, Crate c) {
         if (!p.hasPermission("kongcrates.use")) { msg(p,"No permission."); return; }
+        if (c.rewards().isEmpty()) { msg(p,"No rewards configured."); return; }
         if (!opening.add(p.getUniqueId())) return;
         try {
             int slot = -1;
@@ -131,7 +137,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     @EventHandler public void click(InventoryClickEvent e) { if (e.getView().getTopInventory().getHolder() instanceof Preview) e.setCancelled(true); }
     @EventHandler public void drag(InventoryDragEvent e) { if (e.getView().getTopInventory().getHolder() instanceof Preview) e.setCancelled(true); }
     @Override public boolean onCommand(CommandSender s, Command cmd, String label, String[] a) {
-        if (a.length==0) { msg(s,"/kc list | preview <id> | open <id>"); if(s.hasPermission("kongcrates.admin")) msg(s,"/kc create <id> | bind <id> | unbind | give <player> <id> [amount] | reload"); return true; }
+        if (a.length==0) { msg(s,"/kc list | preview <id> | open <id>"); if(s.hasPermission("kongcrates.admin")) msg(s,"/kc editor | create <id> | bind <id> | unbind | give <player> <id> [amount] | reload"); return true; }
         String sub=a[0].toLowerCase(Locale.ROOT);
         if (sub.equals("list")) { msg(s,String.join(", ",crates.keySet())); return true; }
         if (sub.equals("preview") || sub.equals("open")) {
@@ -142,6 +148,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
         }
         if (!s.hasPermission("kongcrates.admin")) { msg(s,"No permission."); return true; }
         switch(sub) {
+            case "editor" -> { if (s instanceof Player p) editor.list(p,0); else msg(s,"Players only."); }
             case "reload" -> { reloadConfig(); loadCrates(); msg(s,"Reloaded."); }
             case "create" -> {
                 if(a.length!=2 || !a[1].matches("[a-z0-9_-]{1,32}") || getConfig().contains("crates."+a[1])) { msg(s,"Use a unique lowercase ID."); break; }
@@ -172,9 +179,10 @@ public final class KongCrates extends JavaPlugin implements Listener {
     }
     @Override public List<String> onTabComplete(CommandSender s, Command c, String alias, String[] a) {
         List<String> options=new ArrayList<>();
-        if(a.length==1) { options.addAll(List.of("list","preview","open")); if(s.hasPermission("kongcrates.admin")) options.addAll(List.of("create","bind","unbind","give","reload")); }
+        if(a.length==1) { options.addAll(List.of("list","preview","open")); if(s.hasPermission("kongcrates.admin")) options.addAll(List.of("editor","create","bind","unbind","give","reload")); }
         else if(a.length==2 && (a[0].equals("open") || a[0].equals("preview") || (a[0].equals("bind") && s.hasPermission("kongcrates.admin")))) options.addAll(crates.keySet());
         else if(s.hasPermission("kongcrates.admin") && a[0].equals("give")) { if(a.length==2) Bukkit.getOnlinePlayers().forEach(p->options.add(p.getName())); else if(a.length==3) options.addAll(crates.keySet()); }
+        if(a.length==0) return List.of();
         String prefix=a[a.length-1].toLowerCase(Locale.ROOT); return options.stream().filter(x->x.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
     }
 }
