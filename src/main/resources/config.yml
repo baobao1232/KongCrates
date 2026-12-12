@@ -1,0 +1,16 @@
+crates:
+  basic:
+    display: '&aBasic Crate'
+    rewards:
+      diamond:
+        weight: 10
+        item: DIAMOND
+        amount: 3
+      iron:
+        weight: 60
+        item: IRON_INGOT
+        amount: 8
+      gold:
+        weight: 30
+        item: GOLD_INGOT
+        amount: 5
