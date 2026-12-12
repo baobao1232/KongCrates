@@ -42,6 +42,7 @@ final class CrateEditor implements Listener {
         final Map<Integer,Runnable> actions = new HashMap<>();
         String addTo;
         String keyTo;
+        String modelTo;
         Menu() {}
         public Inventory getInventory() { return inventory; }
     }
@@ -105,10 +106,21 @@ final class CrateEditor implements Listener {
         button(m,32,Material.COMPASS,"&eGắn vị trí",()->{p.closeInventory();bindMode.put(p.getUniqueId(),id);plugin.msg(p,"Nhấn chuột phải vào block để gắn rương. /kc editor để hủy."); Bukkit.getScheduler().runTaskLater(plugin,()->bindMode.remove(p.getUniqueId(),id),600L); });
         button(m,34,Material.NAME_TAG,"&eCài đặt chìa khóa",()->keys(p,id));
         button(m,38,Material.BLAZE_POWDER,"&eHoạt ảnh: "+CrateAnimation.label(plugin.animationMode(id)),()->animationMenu(p,id),"&7Bấm để chọn hoạt ảnh");
+        button(m,42,Material.GOLD_BLOCK,"&eModel rương",()->modelMenu(p,id));
         button(m,40,Material.OAK_SIGN,"&bChữ nổi",()->hologramMenu(p,id));
         button(m,36,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))plugin.testRoll(p,plugin.crates.get(id));},"&7Không mất chìa khóa và không nhận thưởng");
         button(m,49,Material.ARROW,"&eQuay lại",()->list(p,0));
         p.openInventory(m.inventory);
+    }
+    private void modelMenu(Player p,String id){
+        if(!exists(id)){list(p,0);return;}
+        Menu m=menu("&8Model rương");m.modelTo=id;String base=path(id)+".model";
+        Material[] icons={Material.CHEST,Material.SPRUCE_PLANKS,Material.GOLD_BLOCK,Material.AMETHYST_BLOCK,Material.CRYING_OBSIDIAN,Material.PAPER};
+        for(int j=0;j<CrateModels.TYPES.size();j++){String type=CrateModels.TYPES.get(j);button(m,10+j,icons[j],"&e"+CrateModels.label(type),()->{if(exists(id)){if(type.equals("custom")&&plugin.getConfig().getItemStack(base+".item")==null){plugin.msg(p,"Bấm vật phẩm trong túi đồ để chọn model.");return;}plugin.getConfig().set(base+".type",type);save();modelMenu(p,id);}},type.equals(plugin.models.type(id))?"&aĐang dùng":"&7Bấm để chọn");}
+        button(m,22,Material.FEATHER,"&eKích thước: "+plugin.getConfig().getDouble(base+".scale",1),()->ask(p,"Nhập kích thước 0.5 đến 1.5",value->{try{double n=Double.parseDouble(value.replace(',','.'));if(!Double.isFinite(n)||n<.5||n>1.5)throw new NumberFormatException();if(exists(id)){plugin.getConfig().set(base+".scale",n);save();}}catch(NumberFormatException ex){plugin.msg(p,"Kích thước không hợp lệ.");}modelMenu(p,id);}));
+        button(m,24,Material.BOOK,"&bModel từ túi đồ",()->plugin.msg(p,"Bấm vật phẩm custom model trong túi đồ để sao chép."),"&7Model hiển thị trên block đã gắn");
+        button(m,31,Material.PAPER,"&eModel mẫu resource pack",()->{if(exists(id)){ItemStack i=new ItemStack(Material.PAPER);ItemMeta meta=i.getItemMeta();meta.setCustomModelData(735001);i.setItemMeta(meta);plugin.getConfig().set(base+".item",i);plugin.getConfig().set(base+".type","custom");save();modelMenu(p,id);}},"&7Cần cài pack mẫu trước");
+        button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));p.openInventory(m.inventory);
     }
     private void animationMenu(Player p,String id){
         if(!exists(id)){list(p,0);return;}
@@ -210,6 +222,10 @@ final class CrateEditor implements Listener {
         int slot=e.getRawSlot();
         if(slot<0)return;
         if(slot>=m.inventory.getSize()) {
+            if(m.modelTo!=null&&exists(m.modelTo)){
+                ItemStack i=e.getCurrentItem();if(i==null||i.getType().isAir())return;ItemStack copy=i.clone();copy.setAmount(1);
+                Bukkit.getScheduler().runTask(plugin,()->{if(p.isOnline()&&p.hasPermission("kongcrates.admin")&&p.getOpenInventory().getTopInventory().getHolder()==m&&exists(m.modelTo)){String base=path(m.modelTo)+".model";plugin.getConfig().set(base+".item",copy);plugin.getConfig().set(base+".type","custom");save();modelMenu(p,m.modelTo);}});return;
+            }
             if(m.keyTo!=null && exists(m.keyTo)){
                 ItemStack item=e.getCurrentItem();if(item==null||item.getType().isAir())return;
                 ItemStack copy=item.clone();copy.setAmount(1);
