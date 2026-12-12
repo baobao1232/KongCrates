@@ -8,12 +8,13 @@ final class VirtualKeys implements AutoCloseable {
     private final KongCrates plugin;
     private Connection db;
     private boolean mysql;
+    private final Map<String,Long> cacheTimes=new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String,Long> cached=new java.util.concurrent.ConcurrentHashMap<>();
     private final Set<String> pending=java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
     private java.util.concurrent.ExecutorService reader;
-    long cachedCount(UUID player,String crate){String key=player+"/"+crate;Long value=cached.get(key);if(value!=null)return value;if(!closed&&reader!=null&&pending.add(key)){try{reader.execute(()->{try{synchronized(this){if(!closed)cached.put(key,count(player,crate));}}catch(Exception ignored){}finally{pending.remove(key);}});}catch(java.util.concurrent.RejectedExecutionException ex){pending.remove(key);}}return -1;}
-    void forget(UUID player){String prefix=player+"/";cached.keySet().removeIf(k->k.startsWith(prefix));}
+    long cachedCount(UUID player,String crate){String key=player+"/"+crate;Long value=cached.get(key);if(value!=null&&System.currentTimeMillis()-cacheTimes.getOrDefault(key,0L)<5000)return value;if(!closed&&reader!=null&&pending.add(key)){try{reader.execute(()->{try{synchronized(this){if(!closed){cached.put(key,count(player,crate));cacheTimes.put(key,System.currentTimeMillis());}}}catch(Exception ignored){}finally{pending.remove(key);}});}catch(java.util.concurrent.RejectedExecutionException ex){pending.remove(key);}}return value==null?-1:value;}
+    void forget(UUID player){String prefix=player+"/";cached.keySet().removeIf(k->k.startsWith(prefix));cacheTimes.keySet().removeIf(k->k.startsWith(prefix));}
     VirtualKeys(KongCrates plugin){this.plugin=plugin;}
     synchronized void start() throws Exception {
         Files.createDirectories(plugin.getDataFolder().toPath());
@@ -51,7 +52,7 @@ final class VirtualKeys implements AutoCloseable {
                 s.setLong(1,delta);s.setString(2,player.toString());s.setString(3,crate);s.setLong(4,delta);n=s.executeUpdate();
             }
             if(n==1)audit(player,actor,crate,kind,delta,"", "Số dư: "+count(player,crate));
-            db.commit();if(n==1)cached.remove(player+"/"+crate);return n==1;
+            db.commit();if(n==1){cached.remove(player+"/"+crate);cacheTimes.remove(player+"/"+crate);}return n==1;
         }catch(SQLException ex){db.rollback();throw ex;}finally{db.setAutoCommit(true);}
     }
     synchronized long opens(UUID player,String crate)throws SQLException{return stat(player,crate,"total");}
@@ -89,5 +90,9 @@ final class VirtualKeys implements AutoCloseable {
             s.setString(1,crate);List<Win> out=new ArrayList<>();try(ResultSet rs=s.executeQuery()){while(rs.next())out.add(new Win(rs.getString(1),rs.getLong(2)));}return out;
         }
     }
-    public synchronized void close(){closed=true;if(reader!=null)reader.shutdownNow();cached.clear();pending.clear();if(db!=null)try{db.close();}catch(SQLException ignored){}}
+    synchronized void backup(java.nio.file.Path target)throws Exception{
+        if(mysql)throw new IllegalStateException("MySQL cần dùng mysqldump.");
+        try(Statement st=db.createStatement()){st.execute("VACUUM INTO '"+target.toAbsolutePath().toString().replace("'","''")+"'");}
+    }
+    public synchronized void close(){closed=true;if(reader!=null)reader.shutdownNow();cached.clear();cacheTimes.clear();pending.clear();if(db!=null)try{db.close();}catch(SQLException ignored){}}
 }
