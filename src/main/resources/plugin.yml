@@ -1,5 +1,5 @@
 name: KongCrates
-version: 0.5.2
+version: 0.6.0
 main: vn.kongcrates.KongCrates
 api-version: '1.21'
 commands:
@@ -11,3 +11,6 @@ permissions:
     default: op
   kongcrates.use:
     default: true
+libraries:
+  - org.xerial:sqlite-jdbc:3.46.1.0
+  - com.mysql:mysql-connector-j:8.4.0
