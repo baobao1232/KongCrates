@@ -1,6 +1,7 @@
 crates:
   basic:
-    display: '&aBasic Crate'
+    display: '&aRương cơ bản'
+    animation: orbit
     rewards:
       diamond:
         weight: 10
