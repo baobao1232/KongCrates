@@ -17,7 +17,9 @@ final class CrateAnimation {
     boolean busy(Player p,String location){return sessions.containsKey(p.getUniqueId())||(location!=null&&locations.contains(location));}
     void start(Player p,Location center,String location,String mode,List<KongCrates.Reward> pool,KongCrates.Reward winner){
         if(mode.equals("instant"))return;
+        if(sessions.size()>=Math.max(1,plugin.getConfig().getInt("limits.animations",24)))return;
         Session s=new Session(p.getUniqueId(),location,center.clone(),mode,pool,winner);
+        s.crate=location==null?"":plugin.bindings.getOrDefault(location,"");s.theme=CrateEffects.theme(plugin,s.crate);s.density=CrateEffects.density(plugin,s.crate);
         sessions.put(s.player,s);if(location!=null)locations.add(location);
         try{
             plugin.models.lid(location,true);
@@ -25,14 +27,15 @@ final class CrateAnimation {
             s.text=center.getWorld().spawn(center.clone().add(0,1,0),TextDisplay.class,d->{d.setPersistent(false);d.setBillboard(Display.Billboard.CENTER);d.text(Component.text("Đang mở rương..."));d.setTeleportDuration(2);});
             int count=switch(mode){case "galaxy","carousel"->8;case "double_helix","crown","lotus"->6;case "fountain","portal","meteor"->5;default->0;};
             for(int i=0;i<count;i++){final int index=i; ItemDisplay d=center.getWorld().spawn(center,ItemDisplay.class,e->{e.setPersistent(false);e.setItemStack(pool.get(index%pool.size()).item().clone());e.setTeleportDuration(2);e.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(),new org.joml.Quaternionf(),new org.joml.Vector3f(.55f),new org.joml.Quaternionf()));});s.extras.add(d);}
-            s.blocks.addAll(spawnBlocks(s));
+            spawnBlocks(s);
+            CrateEffects.sound(plugin,s.crate,"open-sound",center,Sound.BLOCK_CHEST_OPEN,.8f,1f);
             s.task=Bukkit.getScheduler().runTaskTimer(plugin,()->tick(s),0L,2L);
         }catch(RuntimeException ex){finish(s);plugin.getLogger().warning("Không thể chạy hoạt ảnh: "+ex.getMessage());}
     }
     private void tick(Session s){
         try{
             Player p=Bukkit.getPlayer(s.player);
-            if(p==null||!p.isOnline()||!p.getWorld().equals(s.center.getWorld())||p.getLocation().distanceSquared(s.center)>1024||!s.item.isValid()||!s.text.isValid()){finish(s);return;}
+            if(p==null||!p.isOnline()||!p.getWorld().equals(s.center.getWorld())||p.getLocation().distanceSquared(s.center)>1024||!s.center.getWorld().isChunkLoaded(s.center.getBlockX()>>4,s.center.getBlockZ()>>4)||!s.item.isValid()||!s.text.isValid()){finish(s);return;}
             s.t+=2;
             if(s.t>=140){finish(s);return;}
             boolean reveal=s.t>=72;
@@ -69,20 +72,21 @@ final class CrateAnimation {
                     pos.setYaw((float)(s.t*7+j*45));d.teleport(pos);
                     if(s.t%8==0)d.setItemStack(s.pool.get((j+s.t/8)%s.pool.size()).item().clone());
                     Particle particle=switch(s.mode){case "galaxy","portal"->Particle.PORTAL;case "meteor"->Particle.FLAME;case "lotus","crown"->Particle.HAPPY_VILLAGER;default->Particle.END_ROD;};
-                    pos.getWorld().spawnParticle(particle,pos,2,.04,.04,.04,.01);
+                    if(s.density>0)CrateEffects.point(pos,s.theme,j/(double)s.extras.size()+s.t*.02,.7f);
                 }
             }
             if(!s.blocks.isEmpty())animateBlocks(s,reveal);
             if(s.mode.equals("vertical_slots")&&!reveal){at=s.center.clone().add(0,.8+(.7*(1-(s.t%12)/12.0)),0);}
             if(reveal)at=s.center.clone().add(0,1.65+.08*Math.sin(s.t*.15),0);
             at.setYaw((float)(reveal?s.t*3:s.t*9));s.item.teleport(at);s.text.teleport(at.clone().add(0,reveal?1.45:.65,0));
-            if(!reveal&&s.t%6==0){s.item.setItemStack(s.pool.get((s.t/6)%s.pool.size()).item().clone());p.playSound(s.center,Sound.BLOCK_NOTE_BLOCK_HAT,.5f,1.3f);}
+            if(!reveal&&s.t%6==0){s.item.setItemStack(s.pool.get((s.t/6)%s.pool.size()).item().clone());CrateEffects.sound(plugin,s.crate,"tick-sound",s.center,Sound.BLOCK_NOTE_BLOCK_HAT,.5f,1.3f);}
             if(s.t==72){s.item.setItemStack(s.winner.item().clone());s.item.setInterpolationDuration(8);s.item.setInterpolationDelay(0);s.item.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(),new org.joml.Quaternionf(),new org.joml.Vector3f(2.3f),new org.joml.Quaternionf()));
                 var meta=s.winner.item().getItemMeta();
                 Component name=meta!=null&&meta.hasDisplayName()?meta.displayName():Component.translatable(s.winner.item().getType().translationKey());
-                s.text.text(Component.text("✦ "+AdvancedRewards.rarity(s.winner.rarity()).toUpperCase(Locale.ROOT)+" ✦",AdvancedRewards.color(s.winner.rarity())).append(Component.newline()).append(name).append(Component.text(s.winner.giveIcon()?" ×"+s.winner.item().getAmount():"")).append(s.winner.money()>0?Component.newline().append(Component.text("Tiền: "+s.winner.money())):Component.empty()));p.playSound(s.center,Sound.ENTITY_PLAYER_LEVELUP,1f,1f);s.center.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,at,30,.4,.4,.4);}
-            if(reveal&&s.t%6==0){Particle effect=switch(s.winner.rarity()){case "rare"->Particle.HAPPY_VILLAGER;case "epic"->Particle.PORTAL;case "legendary"->Particle.FLAME;case "mythic"->Particle.SOUL_FIRE_FLAME;default->Particle.END_ROD;};s.center.getWorld().spawnParticle(effect,at,12,.5,.5,.5,.02);}
-            if(!reveal)s.center.getWorld().spawnParticle(s.mode.equals("burst")?Particle.FLAME:s.mode.equals("spiral")?Particle.PORTAL:Particle.END_ROD,at,s.mode.equals("burst")?8:3,.1,.1,.1,.01);
+                s.text.text(Component.text("✦ "+AdvancedRewards.rarity(s.winner.rarity()).toUpperCase(Locale.ROOT)+" ✦",AdvancedRewards.color(s.winner.rarity())).append(Component.newline()).append(name).append(Component.text(s.winner.giveIcon()?" ×"+s.winner.item().getAmount():"")).append(s.winner.money()>0?Component.newline().append(Component.text("Tiền: "+s.winner.money())):Component.empty()));CrateEffects.sound(plugin,s.crate,"win-sound",s.center,Sound.ENTITY_PLAYER_LEVELUP,1f,1f);s.center.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,at,30,.4,.4,.4);}
+            CrateEffects.frame(s.center,at,s.theme,s.density,s.t,reveal,s.winner.rarity());
+            if(s.density>0&&reveal&&s.t%6==0){Particle effect=switch(s.winner.rarity()){case "rare"->Particle.HAPPY_VILLAGER;case "epic"->Particle.PORTAL;case "legendary"->Particle.FLAME;case "mythic"->Particle.SOUL_FIRE_FLAME;default->Particle.END_ROD;};s.center.getWorld().spawnParticle(effect,at,12,.5,.5,.5,.02);}
+            if(s.density>0&&!reveal)s.center.getWorld().spawnParticle(s.mode.equals("burst")?Particle.FLAME:s.mode.equals("spiral")?Particle.PORTAL:Particle.END_ROD,at,s.mode.equals("burst")?8:3,.1,.1,.1,.01);
         }catch(RuntimeException ex){finish(s);plugin.getLogger().warning("Hoạt ảnh bị gián đoạn: "+ex.getMessage());}
     }
     private List<BlockDisplay> spawnBlocks(Session s){
@@ -115,7 +119,7 @@ final class CrateAnimation {
             Location pos=s.center.clone().add(x,h,z);
             d.teleport(pos);d.setInterpolationDelay(0);
             d.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-sx/2,0,-sz/2),new org.joml.Quaternionf().rotateY((float)a).rotateZ(s.mode.equals("crystal_bloom")?(float)(t*.8):0),new org.joml.Vector3f(sx,sy,sz),new org.joml.Quaternionf()));
-            if(s.t%6==0)pos.getWorld().spawnParticle(Particle.END_ROD,pos,1,0,0,0,0);
+            if(s.density>0&&s.t%6==0)CrateEffects.point(pos,s.theme,j/(double)n+s.t*.02,.8f);
         }
     }
     private void finish(Session s){
@@ -128,7 +132,7 @@ final class CrateAnimation {
         final UUID player;final String location,mode;final Location center;final List<KongCrates.Reward> pool;final KongCrates.Reward winner;
         final List<BlockDisplay> blocks=new ArrayList<>();
         final List<ItemDisplay> extras=new ArrayList<>();
-        ItemDisplay item;TextDisplay text;BukkitTask task;int t;
+        ItemDisplay item;TextDisplay text;BukkitTask task;int t;String crate,theme;int density;
         Session(UUID player,String location,Location center,String mode,List<KongCrates.Reward> pool,KongCrates.Reward winner){this.player=player;this.location=location;this.center=center;this.mode=mode;this.pool=pool;this.winner=winner;}
     }
 }
