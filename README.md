@@ -1,7 +1,7 @@
-# KongCrates 0.9.0
+# KongCrates 1.0.0
 Plugin rương thưởng dành cho Paper 1.21.x, Java 21, Maven.
 ## Cài đặt
-Chạy `mvn clean package`, chép target/KongCrates-0.9.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
+Chạy `mvn clean package`, chép target/KongCrates-1.0.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
 ## Sử dụng
 - /kc editor: quản lý rương, phần thưởng, chìa khóa, vị trí và hoạt ảnh.
 - /kc create <id>: tạo rương.
@@ -41,3 +41,6 @@ Chọn loại chìa khóa trong /kc editor > Cài đặt chìa khóa. /kc keys x
 
 ## Phase 09
 /kc history hoặc Nhật ký trong /kc editor: lọc theo UUID/tên đã cache, ID rương, lịch sử mở và thay đổi key, phân trang. Thống kê tỷ lệ trúng thực tế từ dữ liệu ghi nhận kể từ 0.9.0; không hồi tạo lịch sử cũ. Nhật ký key vật lý chỉ theo các thao tác của KongCrates, không theo trao đổi bên ngoài. Danh sách rương trong editor dùng item model hiện tại (model ghép dùng icon đại diện). Thêm 8 hoạt ảnh BlockDisplay: máy quay dọc, cổng kho báu, lồng hắc ám, trụ ánh sáng, pha lê nở, băng vỡ, máy cơ khí, vòng thiên quang. SQL vẫn đồng bộ; chưa có rollback nguyên tử giữa database và inventory/plugin khác.
+
+## Phase 10 (1.0.0)
+Trong /kc editor > rương > Hoạt ảnh > Màu sắc và âm thanh: chọn 7 bảng màu, mật độ 0–3, tên Sound hoặc none. Giữ 23 chế độ. Hologram key cá nhân trong 24 block (hologram.show-keys: false để tắt), cache số dư làm mới 5 giây. limits.animations mặc định 24 phiên. /kc backup lưu config.yml, vi.yml và snapshot SQLite; MySQL dùng mysqldump riêng. Khôi phục thủ công: tắt server, sao lưu dữ liệu hiện có, thay file từ cùng thư mục backup rồi bật server. vi.yml hiện chỉ hỗ trợ prefix và ghi đè thông báo bằng khóa Base64 URL-safe của nội dung gốc UTF-8; GUI vẫn dùng tiếng Việt tích hợp. Nhập cancel/huy/hủy để thoát nhập chat. Các truy vấn ghi và lịch sử vẫn đồng bộ; chưa có giao dịch nguyên tử với inventory/Vault/console. Cần kiểm thử trực tiếp trước khi dùng production. Không có Animation Studio.
