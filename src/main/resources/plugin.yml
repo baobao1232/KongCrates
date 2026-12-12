@@ -1,11 +1,11 @@
 name: KongCrates
-version: 0.2.1
+version: 0.3.0
 main: vn.kongcrates.KongCrates
 api-version: '1.21'
 commands:
   kongcrates:
     aliases: [kc]
-    description: KongCrates commands
+    description: Lệnh quản lý rương KongCrates
 permissions:
   kongcrates.admin:
     default: op
