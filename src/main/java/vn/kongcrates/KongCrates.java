@@ -38,7 +38,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     void givePhysical(Player p,Crate c,int amount,String actor){give(p,key(c,amount));auditPhysical(p.getUniqueId(),actor,c.id(),amount,"KEY_GIVE");}
     String animationMode(String id){String mode=getConfig().getString("crates."+id+".animation","orbit");return CrateAnimation.MODES.contains(mode)?mode:"orbit";}
     @Override public void onDisable(){if(animations!=null)animations.stopAll();if(holograms!=null)holograms.stop();if(models!=null)models.stop();if(virtualKeys!=null)virtualKeys.close();}
-    @EventHandler public void quit(org.bukkit.event.player.PlayerQuitEvent e){animations.stop(e.getPlayer().getUniqueId());}
+    @EventHandler public void quit(org.bukkit.event.player.PlayerQuitEvent e){animations.stop(e.getPlayer().getUniqueId());virtualKeys.forget(e.getPlayer().getUniqueId());}
     final Map<String, Crate> crates = new LinkedHashMap<>();
     final Map<String, String> bindings = new HashMap<>();
     private final Set<UUID> opening = new HashSet<>();
@@ -222,8 +222,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
             if(selected.broadcast())Bukkit.broadcastMessage(color("&6[KongCrates] &e"+p.getName()+" &fđã trúng phần thưởng &6"+AdvancedRewards.rarity(selected.rarity())+" &ftừ "+c.display()));
             recordOpen(p,c,selected);
             if(!quick&&!skipAnimation(p))animations.start(p,center,location,animationMode(c.id()),c.rewards(),selected);
-            p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
-            p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, p.getLocation().add(0,1,0), 20, .4,.5,.4);
+            if(quick||skipAnimation(p)||animationMode(c.id()).equals("instant"))CrateEffects.sound(this,c.id(),"win-sound",center,Sound.ENTITY_PLAYER_LEVELUP,1f,1f);
             msg(p,"&aBạn đã nhận phần thưởng "+AdvancedRewards.rarity(selected.rarity())+"!");return true;
         } finally { opening.remove(p.getUniqueId()); }
     }
@@ -281,7 +280,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
             case "pack" -> { if(a.length==2&&a[1].equals("export")){packs.export();msg(s,"Đã yêu cầu xuất pack, xem console để kiểm tra.");}else if(s instanceof Player p) packs.send(p);else msg(s,"Dùng /kc pack export"); }
             case "history" -> {if(s instanceof Player p)editor.auditMenu(p,null,null);else msg(s,"Chỉ dành cho người chơi.");}
             case "editor" -> { if (s instanceof Player p) editor.list(p,0); else msg(s,"Chỉ dành cho người chơi."); }
-            case "reload" -> { reloadConfig(); loadCrates(); msg(s,"Đã tải lại cấu hình."); }
+            case "reload" -> { animations.stopAll();reloadConfig(); loadCrates(); msg(s,"Đã tải lại cấu hình."); }
             case "create" -> {
                 if(a.length!=2 || !a[1].matches("[a-z0-9_-]{1,32}") || getConfig().contains("crates."+a[1])) { msg(s,"Hãy dùng ID chữ thường chưa tồn tại."); break; }
                 String p="crates."+a[1]; getConfig().set(p+".display","&a"+a[1]); getConfig().set(p+".rewards.diamond.item","DIAMOND"); getConfig().set(p+".rewards.diamond.amount",1); getConfig().set(p+".rewards.diamond.weight",1); saveConfig(); loadCrates(); msg(s,"Đã tạo "+a[1]);
