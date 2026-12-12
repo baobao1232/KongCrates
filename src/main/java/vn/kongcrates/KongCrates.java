@@ -20,8 +20,9 @@ public final class KongCrates extends JavaPlugin implements Listener {
     private NamespacedKey keyTag;
     private CrateEditor editor;
     private CrateAnimation animations;
+    private CrateHolograms holograms;
     String animationMode(String id){String mode=getConfig().getString("crates."+id+".animation","orbit");return CrateAnimation.MODES.contains(mode)?mode:"orbit";}
-    @Override public void onDisable(){if(animations!=null)animations.stopAll();}
+    @Override public void onDisable(){if(animations!=null)animations.stopAll();if(holograms!=null)holograms.stop();}
     @EventHandler public void quit(org.bukkit.event.player.PlayerQuitEvent e){animations.stop(e.getPlayer().getUniqueId());}
     final Map<String, Crate> crates = new LinkedHashMap<>();
     final Map<String, String> bindings = new HashMap<>();
@@ -37,6 +38,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
         saveDefaultConfig();
         loadCrates();
         animations = new CrateAnimation(this);
+        holograms = new CrateHolograms(this); holograms.start();
         editor = new CrateEditor(this);
         getServer().getPluginManager().registerEvents(editor, this);
         getServer().getPluginManager().registerEvents(this, this);
