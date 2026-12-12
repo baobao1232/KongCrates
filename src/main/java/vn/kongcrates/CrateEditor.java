@@ -196,8 +196,20 @@ final class CrateEditor implements Listener {
         Menu m=menu("&8Chọn hoạt ảnh");
         Material[] icons={Material.ENDER_PEARL,Material.FEATHER,Material.BLAZE_POWDER,Material.ENDER_EYE,Material.FIREWORK_ROCKET,Material.AMETHYST_SHARD,Material.NETHER_STAR,Material.PRISMARINE_CRYSTALS,Material.WATER_BUCKET,Material.GOLDEN_HELMET,Material.ENDER_EYE,Material.FIRE_CHARGE,Material.PINK_TULIP,Material.DIAMOND,Material.CLOCK,Material.QUARTZ_BLOCK,Material.GOLD_BLOCK,Material.OBSIDIAN,Material.SEA_LANTERN,Material.AMETHYST_BLOCK,Material.ICE,Material.REDSTONE_BLOCK,Material.BEACON};
         for(int j=0;j<CrateAnimation.MODES.size();j++){String mode=CrateAnimation.MODES.get(j);button(m,j,icons[j%icons.length],"&e"+CrateAnimation.label(mode),()->{if(exists(id)){plugin.getConfig().set(path(id)+".animation",mode);save();animationMenu(p,id);}},mode.equals(plugin.animationMode(id))?"&aĐang sử dụng":"&7Bấm để chọn");}
+        button(m,38,Material.FIREWORK_STAR,"&eMàu sắc và âm thanh",()->effectsMenu(p,id));
         button(m,40,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))testLocations(p,id,0);});
         button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));p.openInventory(m.inventory);
+    }
+    private void effectsMenu(Player p,String id){
+        if(!exists(id)){list(p,0);return;}
+        Menu m=menu("&8Màu sắc và âm thanh");String base=path(id)+".effects";
+        Material[] icons={Material.PURPLE_DYE,Material.YELLOW_DYE,Material.PINK_DYE,Material.BLACK_DYE,Material.LIGHT_BLUE_DYE,Material.LIME_DYE,Material.ORANGE_DYE};
+        for(int j=0;j<CrateEffects.THEMES.size();j++){String theme=CrateEffects.THEMES.get(j);button(m,10+j,icons[j],"&e"+CrateEffects.label(theme),()->{if(exists(id)){plugin.getConfig().set(base+".theme",theme);save();effectsMenu(p,id);}},theme.equals(CrateEffects.theme(plugin,id))?"&aĐang dùng":"&7Bấm để chọn");}
+        button(m,22,Material.GLOWSTONE_DUST,"&eMật độ: "+List.of("Tắt","Thấp","Vừa","Cao").get(CrateEffects.density(plugin,id)),()->{if(exists(id)){plugin.getConfig().set(base+".density",(CrateEffects.density(plugin,id)+1)%4);save();effectsMenu(p,id);}});
+        String[] keys={"open-sound","tick-sound","win-sound"};String[] labels={"Mở rương","Quay thưởng","Trúng thưởng"};Sound[] defaults={Sound.BLOCK_CHEST_OPEN,Sound.BLOCK_NOTE_BLOCK_HAT,Sound.ENTITY_PLAYER_LEVELUP};
+        for(int j=0;j<3;j++){String k=keys[j];Sound def=defaults[j];button(m,29+j*2,Material.NOTE_BLOCK,"&eÂm thanh "+labels[j],()->ask(p,"Nhập tên Sound Minecraft hoặc none để tắt",v->{try{String value=v.toUpperCase(Locale.ROOT);if(!value.equals("NONE"))Sound.valueOf(value);if(exists(id)){plugin.getConfig().set(base+"."+k,value);save();}}catch(IllegalArgumentException ex){plugin.msg(p,"Âm thanh không hợp lệ.");}effectsMenu(p,id);}),"&7"+plugin.getConfig().getString(base+"."+k,def.name()));}
+        button(m,40,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->testLocations(p,id,0));
+        button(m,49,Material.ARROW,"&eQuay lại",()->animationMenu(p,id));p.openInventory(m.inventory);
     }
     private void testLocations(Player p,String id,int page){
         if(!exists(id)){list(p,0);return;}
