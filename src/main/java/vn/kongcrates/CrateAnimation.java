@@ -19,6 +19,7 @@ final class CrateAnimation {
         if(mode.equals("instant"))return;
         Session s=new Session(p.getUniqueId(),location,center.clone(),mode,pool,winner);
         sessions.put(s.player,s);if(location!=null)locations.add(location);
+        plugin.models.lid(location,true);
         try{
             s.item=center.getWorld().spawn(center,ItemDisplay.class,d->{d.setPersistent(false);d.setItemStack(pool.get(0).item().clone());d.setBillboard(Display.Billboard.FIXED);d.setTeleportDuration(2);});
             s.text=center.getWorld().spawn(center.clone().add(0,1,0),TextDisplay.class,d->{d.setPersistent(false);d.setBillboard(Display.Billboard.CENTER);d.text(Component.text("Đang mở rương..."));d.setTeleportDuration(2);});
@@ -53,7 +54,7 @@ final class CrateAnimation {
     }
     private void finish(Session s){
         if(s.task!=null)s.task.cancel();if(s.item!=null)s.item.remove();if(s.text!=null)s.text.remove();
-        sessions.remove(s.player,s);if(s.location!=null)locations.remove(s.location);
+        sessions.remove(s.player,s);if(s.location!=null)locations.remove(s.location);plugin.models.lid(s.location,false);
     }
     void stopAll(){for(Session s:new ArrayList<>(sessions.values()))finish(s);}
     void stop(UUID player){Session s=sessions.get(player);if(s!=null)finish(s);}
