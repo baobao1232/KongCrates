@@ -124,8 +124,8 @@ final class CrateEditor implements Listener {
             var c=plugin.crates.get(id);int current=Math.max(0,Math.min(page,Math.max(0,(wins.size()-1)/45)));
             for(int j=current*45;j<Math.min(wins.size(),current*45+45);j++){
                 var w=wins.get(j);var reward=c==null?null:c.rewards().stream().filter(r->r.id().equals(w.reward())).findFirst().orElse(null);
-                ItemStack i=reward==null?new ItemStack(Material.PAPER):reward.item().clone();ItemMeta meta=i.getItemMeta();
-                List<String> lore=meta.hasLore()?new ArrayList<>(meta.getLore()):new ArrayList<>();lore.add(plugin.color("&7ID: "+w.reward()));lore.add(plugin.color("&eSố lần trúng: "+w.count()));lore.add(plugin.color("&eTỉ lệ thực tế: "+String.format(Locale.ROOT,"%.2f%%",100.0*w.count()/total)));if(reward!=null)lore.add(plugin.color("&7Tỉ lệ cấu hình hiện tại: "+String.format(Locale.ROOT,"%.2f%%",chance(id,w.reward()))));meta.setLore(lore);i.setItemMeta(meta);m.inventory.setItem(j%45,i);
+                ItemStack i=reward==null?new ItemStack(Material.PAPER):reward.item().clone();i.setAmount(1);ItemMeta meta=i.getItemMeta();
+                List<String> lore=new ArrayList<>();meta.addItemFlags(org.bukkit.inventory.ItemFlag.values());lore.add(plugin.color("&eSố lần trúng: "+w.count()));lore.add(plugin.color("&eTỉ lệ thực tế: "+String.format(Locale.ROOT,"%.2f%%",100.0*w.count()/total)));if(reward!=null)lore.add(plugin.color("&7Tỉ lệ cấu hình hiện tại: "+String.format(Locale.ROOT,"%.2f%%",chance(id,w.reward()))));meta.setLore(lore);i.setItemMeta(meta);m.inventory.setItem(j%45,i);
             }
             button(m,45,Material.ARROW,"&eTrang trước",()->winStats(p,id,current-1));button(m,53,Material.ARROW,"&eTrang sau",()->winStats(p,id,current+1));button(m,49,Material.ARROW,"&eQuay lại | Tổng lượt ghi nhận: "+total,()->auditMenu(p,null,id));p.openInventory(m.inventory);
         }catch(Exception ex){plugin.msg(p,"Không đọc được thống kê.");}
@@ -194,7 +194,7 @@ final class CrateEditor implements Listener {
     private void animationMenu(Player p,String id){
         if(!exists(id)){list(p,0);return;}
         Menu m=menu("&8Chọn hoạt ảnh");
-        Material[] icons={Material.ENDER_PEARL,Material.FEATHER,Material.BLAZE_POWDER,Material.ENDER_EYE,Material.FIREWORK_ROCKET,Material.AMETHYST_SHARD,Material.NETHER_STAR,Material.PRISMARINE_CRYSTALS,Material.WATER_BUCKET,Material.GOLDEN_HELMET,Material.ENDER_EYE,Material.FIRE_CHARGE,Material.PINK_TULIP,Material.DIAMOND,Material.CLOCK,Material.QUARTZ_BLOCK,Material.GOLD_BLOCK,Material.OBSIDIAN,Material.SEA_LANTERN,Material.AMETHYST_BLOCK,Material.ICE,Material.REDSTONE_BLOCK,Material.BEACON};
+        Material[] icons={Material.ENDER_PEARL,Material.FEATHER,Material.BLAZE_POWDER,Material.ENDER_EYE,Material.FIREWORK_ROCKET,Material.AMETHYST_SHARD,Material.NETHER_STAR,Material.PRISMARINE_CRYSTALS,Material.WATER_BUCKET,Material.GOLDEN_HELMET,Material.ENDER_EYE,Material.FIRE_CHARGE,Material.PINK_TULIP,Material.DIAMOND,Material.CLOCK,Material.QUARTZ_BLOCK,Material.GOLD_BLOCK,Material.OBSIDIAN,Material.SEA_LANTERN,Material.AMETHYST_BLOCK,Material.ICE,Material.REDSTONE_BLOCK,Material.BEACON,Material.WIND_CHARGE,Material.CLOCK,Material.PINK_DYE,Material.NETHER_STAR,Material.PRISMARINE_SHARD,Material.MINECART,Material.ENDER_EYE,Material.END_CRYSTAL};
         for(int j=0;j<CrateAnimation.MODES.size();j++){String mode=CrateAnimation.MODES.get(j);button(m,j,icons[j%icons.length],"&e"+CrateAnimation.label(mode),()->{if(exists(id)){plugin.getConfig().set(path(id)+".animation",mode);save();animationMenu(p,id);}},mode.equals(plugin.animationMode(id))?"&aĐang sử dụng":"&7Bấm để chọn");}
         button(m,38,Material.FIREWORK_STAR,"&eMàu sắc và âm thanh",()->effectsMenu(p,id));
         button(m,40,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))testLocations(p,id,0);});
