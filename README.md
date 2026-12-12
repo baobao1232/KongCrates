@@ -1,7 +1,7 @@
-# KongCrates 0.5.1
+# KongCrates 0.5.2
 Plugin rương thưởng dành cho Paper 1.21.x, Java 21, Maven.
 ## Cài đặt
-Chạy `mvn clean package`, chép target/KongCrates-0.5.1.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
+Chạy `mvn clean package`, chép target/KongCrates-0.5.2.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
 ## Sử dụng
 - /kc editor: quản lý rương, phần thưởng, chìa khóa, vị trí và hoạt ảnh.
 - /kc create <id>: tạo rương.
@@ -26,3 +26,6 @@ Trong /kc editor chọn rương > Model rương. Có 4 model ghép BlockDisplay 
 
 ## Phase 05.1
 Thêm 8 hoạt ảnh nhiều vật phẩm: thiên hà, xoắn kép, đài phun báu vật, vương miện, cổng không gian, mưa sao băng, hoa sen ánh sáng, vòng quay báu vật. Mở thử chỉ tại vị trí thuộc rương đang sửa; nếu nhiều vị trí, chọn trong menu. Cần đứng trong 32 ô, cùng thế giới, không tốn chìa khóa hoặc nhận thưởng. Sửa lỗi CratePacks thiếu Listener.
+
+## Phase 05.2
+Model nằm ngay tại block bind, không đặt phía trên nữa. Block thật và dữ liệu của nó giữ nguyên trên server; người chơi gần rương nhận block barrier ảo và model có Interaction hitbox. Khi bỏ model hoặc unbind, plugin gửi lại block thật. Collision vật lý vẫn theo block thật; creative cầm barrier có thể thấy biểu tượng barrier. Chưa kiểm thử trực tiếp trên client. Các tọa độ và hoạt ảnh cũ giữ nguyên.
