@@ -19,6 +19,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class KongCrates extends JavaPlugin implements Listener {
     private NamespacedKey keyTag;
     private CrateEditor editor;
+    private CrateAnimation animations;
+    String animationMode(String id){String mode=getConfig().getString("crates."+id+".animation","orbit");return CrateAnimation.MODES.contains(mode)?mode:"orbit";}
+    @Override public void onDisable(){if(animations!=null)animations.stopAll();}
+    @EventHandler public void quit(org.bukkit.event.player.PlayerQuitEvent e){animations.stop(e.getPlayer().getUniqueId());}
     final Map<String, Crate> crates = new LinkedHashMap<>();
     final Map<String, String> bindings = new HashMap<>();
     private final Set<UUID> opening = new HashSet<>();
@@ -32,13 +36,14 @@ public final class KongCrates extends JavaPlugin implements Listener {
         keyTag = new NamespacedKey(this, "crate_key");
         saveDefaultConfig();
         loadCrates();
+        animations = new CrateAnimation(this);
         editor = new CrateEditor(this);
         getServer().getPluginManager().registerEvents(editor, this);
         getServer().getPluginManager().registerEvents(this, this);
-        getLogger().info("Loaded " + crates.size() + " crates.");
+        getLogger().info("Đã tải " + rương.size() + " rương.");
     }
     void loadCrates() {
-        crates.clear(); bindings.clear();
+        rương.clear(); bindings.clear();
         ConfigurationSection root = getConfig().getConfigurationSection("crates");
         if (root != null) for (String id : root.getKeys(false)) {
             if (!id.matches("[a-z0-9_-]{1,32}")) continue;
@@ -53,19 +58,19 @@ public final class KongCrates extends JavaPlugin implements Listener {
                 double weight = rs.getDouble(p+"weight");
                 int amount = custom != null ? custom.getAmount() : rs.getInt(p+"amount", 1);
                 if (m == null || m.isAir() || !m.isItem() || !Double.isFinite(weight) || weight <= 0 || amount < 1 || amount > m.getMaxStackSize()) {
-                    getLogger().warning("Invalid reward: " + id + "/" + rid); continue;
+                    getLogger().warning("Phần thưởng không hợp lệ: " + id + "/" + rid); continue;
                 }
-                if (rewards.size() >= 54) { getLogger().warning("Reward limit reached for " + id); break; }
+                if (rewards.size() >= 54) { getLogger().warning("Đã đạt giới hạn phần thưởng của " + id); break; }
                 rewards.add(new Reward(rid, custom != null ? custom.clone() : new ItemStack(m, amount), weight));
             }
             double total = rewards.stream().mapToDouble(Reward::weight).sum();
-            if (!Double.isFinite(total)) { getLogger().warning("No valid reward pool: " + id); continue; }
-            crates.put(id, new Crate(id, color(c.getString("display", id)), List.copyOf(rewards)));
+            if (!Double.isFinite(total)) { getLogger().warning("Danh sách thưởng không hợp lệ: " + id); continue; }
+            rương.put(id, new Crate(id, color(c.getString("display", id)), List.copyOf(rewards)));
         }
         ConfigurationSection bs = getConfig().getConfigurationSection("bindings");
         if (bs != null) for (String b : bs.getKeys(false)) {
             String id = bs.getString(b);
-            if (id != null && crates.containsKey(id)) bindings.put(b, id);
+            if (id != null && rương.containsKey(id)) bindings.put(b, id);
         }
     }
     String color(String s) { return ChatColor.translateAlternateColorCodes('&', s); }
@@ -76,7 +81,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
         ItemStack i = template == null || template.getType().isAir() ? new ItemStack(Material.TRIPWIRE_HOOK) : template.clone();
         i.setAmount(amount);
         ItemMeta m = i.getItemMeta();
-        m.setDisplayName(color(getConfig().getString("crates."+c.id()+".key-name",c.display()+" Key")));
+        m.setDisplayName(color(getConfig().getString("crates."+c.id()+".key-name",c.display()+" - Chìa khóa")));
         m.getPersistentDataContainer().set(keyTag, PersistentDataType.STRING, c.id());
         i.setItemMeta(m);
         return i;
@@ -89,21 +94,22 @@ public final class KongCrates extends JavaPlugin implements Listener {
         for (ItemStack rest : p.getInventory().addItem(i.clone()).values()) p.getWorld().dropItemNaturally(p.getLocation(), rest);
     }
     void preview(Player p, Crate c) {
-        if (c.rewards().isEmpty()) { msg(p,"No rewards configured."); return; }
+        if (c.rewards().isEmpty()) { msg(p,"Chưa có phần thưởng."); return; }
         Preview h = new Preview();
         h.inventory = Bukkit.createInventory(h, Math.max(9, ((c.rewards().size()+8)/9)*9), c.display());
         double total = c.rewards().stream().mapToDouble(Reward::weight).sum();
         for (Reward r : c.rewards()) {
             ItemStack i = r.item().clone(); ItemMeta m = i.getItemMeta();
             List<String> lore = m.hasLore() ? new ArrayList<>(m.getLore()) : new ArrayList<>();
-            lore.add(color("&7Chance: &e"+String.format(Locale.ROOT,"%.2f%%", r.weight()/total*100))); m.setLore(lore);
+            lore.add(color("&7Tỉ lệ: &e"+String.format(Locale.ROOT,"%.2f%%", r.weight()/total*100))); m.setLore(lore);
             i.setItemMeta(m); h.inventory.setItem(h.inventory.firstEmpty(),i);
         }
         p.openInventory(h.inventory);
     }
     void testRoll(Player p, Crate c) {
-        if (!p.hasPermission("kongcrates.admin") || c.rewards().isEmpty()) { msg(p,"No rewards configured or permission denied."); return; }
-        Reward r = roll(c); msg(p,"&bTest only: "+r.item().getAmount()+" x "+r.item().getType().name()+" (no items granted)");
+        if (!p.hasPermission("kongcrates.admin") || c.rewards().isEmpty()) { msg(p,"Chưa có phần thưởng hoặc không có quyền."); return; }
+        if(animations.busy(p,null)){msg(p,"&cĐang mở rương.");return;}
+        Reward r = roll(c); p.closeInventory(); animations.start(p,p.getLocation().add(0,1,0),null,animationMode(c.id()),c.rewards(),r); msg(p,"&bMở thử: "+r.item().getAmount()+" x "+r.item().getType().name()+" (không nhận vật phẩm)");
         p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
     }
     private Reward roll(Crate c) {
@@ -112,36 +118,39 @@ public final class KongCrates extends JavaPlugin implements Listener {
         for(Reward r:c.rewards()){value-=r.weight();if(value<0)return r;}
         return c.rewards().get(c.rewards().size()-1);
     }
-    private void open(Player p, Crate c) {
-        if (!p.hasPermission("kongcrates.use")) { msg(p,"No permission."); return; }
-        if (c.rewards().isEmpty()) { msg(p,"No rewards configured."); return; }
+    private void open(Player p, Crate c) {open(p,c,p.getLocation().add(0,1,0),null);}
+    private void open(Player p, Crate c,Location center,String location) {
+        if (!p.hasPermission("kongcrates.use")) { msg(p,"Bạn không có quyền."); return; }
+        if (c.rewards().isEmpty()) { msg(p,"Chưa có phần thưởng."); return; }
+        if(animations.busy(p,location)){msg(p,"&cRương đang được mở, vui lòng thử lại sau.");return;}
         if (!opening.add(p.getUniqueId())) return;
         try {
             int slot = -1;
             for (int i=0;i<36;i++) if (matches(p.getInventory().getItem(i), c)) { slot=i; break; }
-            if (slot < 0) { msg(p,"&cYou need a matching key."); return; }
+            if (slot < 0) { msg(p,"&cBạn cần chìa khóa phù hợp."); return; }
             Reward selected = roll(c);
             ItemStack k = p.getInventory().getItem(slot);
             if (k.getAmount()==1) p.getInventory().setItem(slot, null);
             else { k.setAmount(k.getAmount()-1); p.getInventory().setItem(slot,k); }
             give(p, selected.item());
+            animations.start(p,center,location,animationMode(c.id()),c.rewards(),selected);
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
             p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, p.getLocation().add(0,1,0), 20, .4,.5,.4);
-            msg(p,"&aWon "+selected.item().getAmount()+" x "+selected.item().getType().name());
+            msg(p,"&aBạn nhận được "+selected.item().getAmount()+" x "+selected.item().getType().name());
         } finally { opening.remove(p.getUniqueId()); }
     }
     @EventHandler(priority=EventPriority.HIGHEST, ignoreCancelled=true)
     public void interact(PlayerInteractEvent e) {
         if (e.getHand()!=EquipmentSlot.HAND || e.getClickedBlock()==null) return;
         String id = bindings.get(blockId(e.getClickedBlock()));
-        Crate c = crates.get(id); if (c==null) return;
+        Crate c = rương.get(id); if (c==null) return;
         if (e.getAction()!=Action.RIGHT_CLICK_BLOCK && e.getAction()!=Action.LEFT_CLICK_BLOCK) return;
         e.setCancelled(true);
         if (!e.getPlayer().hasPermission("kongcrates.use")) return;
-        if (e.getAction()==Action.LEFT_CLICK_BLOCK) preview(e.getPlayer(),c); else open(e.getPlayer(),c);
+        if (e.getAction()==Action.LEFT_CLICK_BLOCK) preview(e.getPlayer(),c); else open(e.getPlayer(),c,e.getClickedBlock().getLocation().add(.5,1.05,.5),blockId(e.getClickedBlock()));
     }
     @EventHandler(ignoreCancelled=true) public void protect(BlockBreakEvent e) {
-        if (bindings.containsKey(blockId(e.getBlock()))) { e.setCancelled(true); msg(e.getPlayer(),"Unbind the crate first."); }
+        if (bindings.containsKey(blockId(e.getBlock()))) { e.setCancelled(true); msg(e.getPlayer(),"Hãy hủy liên kết rương trước."); }
     }
     @EventHandler(ignoreCancelled=true) public void explode(org.bukkit.event.entity.EntityExplodeEvent e) { e.blockList().removeIf(b -> bindings.containsKey(blockId(b))); }
     @EventHandler(ignoreCancelled=true) public void explode(BlockExplodeEvent e) { e.blockList().removeIf(b -> bindings.containsKey(blockId(b))); }
@@ -152,45 +161,45 @@ public final class KongCrates extends JavaPlugin implements Listener {
         String sub=a[0].toLowerCase(Locale.ROOT);
         if (sub.equals("list")) { msg(s,String.join(", ",crates.keySet())); return true; }
         if (sub.equals("preview") || sub.equals("open")) {
-            if (!(s instanceof Player p) || !s.hasPermission("kongcrates.use")) { msg(s,"Player permission required."); return true; }
+            if (!(s instanceof Player p) || !s.hasPermission("kongcrates.use")) { msg(s,"Chỉ người chơi có quyền mới được sử dụng."); return true; }
             Crate c=a.length==2?crates.get(a[1]):null;
-            if(c==null) { msg(s,"Unknown crate."); return true; }
+            if(c==null) { msg(s,"Không tìm thấy rương."); return true; }
             if(sub.equals("preview")) preview(p,c); else open(p,c); return true;
         }
-        if (!s.hasPermission("kongcrates.admin")) { msg(s,"No permission."); return true; }
+        if (!s.hasPermission("kongcrates.admin")) { msg(s,"Bạn không có quyền."); return true; }
         switch(sub) {
             case "rename", "keyname" -> {
-                if(a.length<3 || !crates.containsKey(a[1])) { msg(s,"Use /kc "+sub+" <id> <name>"); break; }
+                if(a.length<3 || !crates.containsKey(a[1])) { msg(s,"Dùng /kc "+sub+" <id> <name>"); break; }
                 String name=String.join(" ",Arrays.copyOfRange(a,2,a.length));
-                if(name.length()>100) { msg(s,"Name too long."); break; }
-                getConfig().set("crates."+a[1]+(sub.equals("rename")?".display":".key-name"),name); saveConfig(); loadCrates(); msg(s,"Updated name.");
+                if(name.length()>100) { msg(s,"Tên quá dài."); break; }
+                getConfig().set("crates."+a[1]+(sub.equals("rename")?".display":".key-name"),name); saveConfig(); loadCrates(); msg(s,"Đã cập nhật tên.");
             }
-            case "editor" -> { if (s instanceof Player p) editor.list(p,0); else msg(s,"Players only."); }
-            case "reload" -> { reloadConfig(); loadCrates(); msg(s,"Reloaded."); }
+            case "editor" -> { if (s instanceof Player p) editor.list(p,0); else msg(s,"Chỉ dành cho người chơi."); }
+            case "reload" -> { reloadConfig(); loadCrates(); msg(s,"Đã tải lại cấu hình."); }
             case "create" -> {
-                if(a.length!=2 || !a[1].matches("[a-z0-9_-]{1,32}") || getConfig().contains("crates."+a[1])) { msg(s,"Use a unique lowercase ID."); break; }
-                String p="crates."+a[1]; getConfig().set(p+".display","&a"+a[1]); getConfig().set(p+".rewards.diamond.item","DIAMOND"); getConfig().set(p+".rewards.diamond.amount",1); getConfig().set(p+".rewards.diamond.weight",1); saveConfig(); loadCrates(); msg(s,"Created "+a[1]);
+                if(a.length!=2 || !a[1].matches("[a-z0-9_-]{1,32}") || getConfig().contains("crates."+a[1])) { msg(s,"Hãy dùng ID chữ thường chưa tồn tại."); break; }
+                String p="crates."+a[1]; getConfig().set(p+".display","&a"+a[1]); getConfig().set(p+".rewards.diamond.item","DIAMOND"); getConfig().set(p+".rewards.diamond.amount",1); getConfig().set(p+".rewards.diamond.weight",1); saveConfig(); loadCrates(); msg(s,"Đã tạo "+a[1]);
             }
             case "bind", "unbind" -> {
-                if (!(s instanceof Player p)) { msg(s,"Players only."); break; }
+                if (!(s instanceof Player p)) { msg(s,"Chỉ dành cho người chơi."); break; }
                 Block b=p.getTargetBlockExact(6);
-                if(b==null) { msg(s,"Look at a block within 6 blocks."); break; }
+                if(b==null) { msg(s,"Hãy nhìn vào block trong phạm vi 6 ô."); break; }
                 String loc=blockId(b);
                 if(sub.equals("bind")) {
-                    if(a.length!=2 || !crates.containsKey(a[1])) { msg(s,"Unknown crate."); break; }
+                    if(a.length!=2 || !crates.containsKey(a[1])) { msg(s,"Không tìm thấy rương."); break; }
                     getConfig().set("bindings."+loc,a[1]);
                 } else getConfig().set("bindings."+loc,null);
-                saveConfig(); loadCrates(); msg(s,"Updated block binding.");
+                saveConfig(); loadCrates(); msg(s,"Đã cập nhật vị trí rương.");
             }
             case "give" -> {
                 if(a.length<3 || a.length>4) { msg(s,"/kc give <player> <id> [amount]"); break; }
                 Player p=Bukkit.getPlayerExact(a[1]); Crate c=crates.get(a[2]); int n=1;
                 try { if(a.length==4) n=Integer.parseInt(a[3]); } catch(NumberFormatException ex) { n=0; }
-                if(p==null || c==null || n<1 || n>2304) { msg(s,"Invalid player, crate or amount (1-2304)."); break; }
+                if(p==null || c==null || n<1 || n>2304) { msg(s,"Người chơi, rương hoặc số lượng không hợp lệ (1-2304)."); break; }
                 int count=n; while(n>0) { int batch=Math.min(key(c,1).getMaxStackSize(),n); give(p,key(c,batch)); n-=batch; }
-                msg(s,"Gave "+count+" keys to "+p.getName());
+                msg(s,"Đã cấp "+count+" chìa khóa cho "+p.getName());
             }
-            default -> msg(s,"Unknown command. Use /kc.");
+            default -> msg(s,"Lệnh không hợp lệ. Dùng /kc.");
         }
         return true;
     }
