@@ -24,6 +24,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     CrateModels models;
     private CratePacks packs;
     VirtualKeys virtualKeys;
+    AdvancedRewards advanced;
     boolean virtual(String id){return getConfig().getBoolean("crates."+id+".virtual-key",false);}
     long balance(Player p,String id){try{return virtualKeys.count(p.getUniqueId(),id);}catch(Exception ex){return -1;}}
     boolean changeKeys(CommandSender sender,UUID player,String id,long delta){try{if(virtualKeys.change(player,id,delta))return true;msg(sender,"Số chìa khóa không đủ hoặc vượt giới hạn.");}catch(Exception ex){msg(sender,"Cơ sở dữ liệu chìa khóa không khả dụng.");}return false;}
@@ -33,7 +34,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     final Map<String, Crate> crates = new LinkedHashMap<>();
     final Map<String, String> bindings = new HashMap<>();
     private final Set<UUID> opening = new HashSet<>();
-    record Reward(String id, ItemStack item, double weight) {}
+    record Reward(String id, ItemStack item, double weight, String rarity, boolean giveIcon, double money, List<ItemStack> extras, List<String> commands, boolean broadcast) {}
     record Crate(String id, String display, List<Reward> rewards) {}
     static final class Preview implements InventoryHolder {
         Inventory inventory;
@@ -43,6 +44,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
         keyTag = new NamespacedKey(this, "crate_key");
         saveDefaultConfig();
         virtualKeys=new VirtualKeys(this);try{virtualKeys.start();}catch(Exception ex){getLogger().severe("Không kết nối được database chìa khóa: "+ex.getMessage());}
+        advanced=new AdvancedRewards(this);
         loadCrates();
         animations = new CrateAnimation(this);
         models=new CrateModels(this);models.start();
@@ -72,7 +74,13 @@ public final class KongCrates extends JavaPlugin implements Listener {
                     getLogger().warning("Phần thưởng không hợp lệ: " + id + "/" + rid); continue;
                 }
                 if (rewards.size() >= 54) { getLogger().warning("Đã đạt giới hạn phần thưởng của " + id); break; }
-                rewards.add(new Reward(rid, custom != null ? custom.clone() : new ItemStack(m, amount), weight));
+                ItemStack icon=custom!=null?custom.clone():new ItemStack(m,amount);
+                boolean giveIcon=rs.getBoolean(p+"give-icon",true);
+                double money=rs.getDouble(p+"money",0);if(!Double.isFinite(money)||money<0||money>1e12)money=0;
+                List<ItemStack> extras=new ArrayList<>();for(Object obj:rs.getList(p+"extra-items",List.of()))if(obj instanceof ItemStack i&&!i.getType().isAir()&&i.getAmount()>0&&i.getAmount()<=i.getMaxStackSize()&&extras.size()<27)extras.add(i.clone());
+                List<String> commands=rs.getStringList(p+"commands").stream().filter(v->!v.isBlank()&&v.length()<=512&&!v.contains("\n")&&!v.contains("\r")).limit(20).toList();
+                String rarity=rs.getString(p+"rarity","common");
+                rewards.add(new Reward(rid,icon,weight,rarity,giveIcon,money,List.copyOf(extras),commands,rs.getBoolean(p+"broadcast",false)));
             }
             double total = rewards.stream().mapToDouble(Reward::weight).sum();
             if (!Double.isFinite(total)) { getLogger().warning("Danh sách thưởng không hợp lệ: " + id); continue; }
@@ -112,6 +120,10 @@ public final class KongCrates extends JavaPlugin implements Listener {
         for (Reward r : c.rewards()) {
             ItemStack i = r.item().clone(); ItemMeta m = i.getItemMeta();
             List<String> lore = m.hasLore() ? new ArrayList<>(m.getLore()) : new ArrayList<>();
+            lore.add(color("&7Độ hiếm: "+AdvancedRewards.rarity(r.rarity())));
+            if(r.money()>0)lore.add(color("&eTiền: "+r.money()));
+            if(!r.extras().isEmpty())lore.add(color("&7Vật phẩm kèm: "+r.extras().size()));
+            if(!r.commands().isEmpty())lore.add(color("&7Có phần thưởng đặc biệt"));
             lore.add(color("&7Tỉ lệ: &e"+String.format(Locale.ROOT,"%.2f%%", r.weight()/total*100))); m.setLore(lore);
             i.setItemMeta(m); h.inventory.setItem(h.inventory.firstEmpty(),i);
         }
@@ -148,20 +160,26 @@ public final class KongCrates extends JavaPlugin implements Listener {
         if(animations.busy(p,location)){msg(p,"&cRương đang được mở, vui lòng thử lại sau.");return;}
         if (!opening.add(p.getUniqueId())) return;
         try {
+            if(c.rewards().stream().anyMatch(r->!advanced.ready(r)||(!r.giveIcon()&&r.money()<=0&&r.extras().isEmpty()&&r.commands().isEmpty()))){msg(p,"Rương có phần thưởng chưa cấu hình hoặc thiếu Vault/Economy.");return;}
             Reward selected = roll(c);
+            ItemStack spent=null;
             if(virtual(c.id())){if(!changeKeys(p,p.getUniqueId(),c.id(),-1))return;}else{
             int slot = -1;
             for (int i=0;i<36;i++) if (matches(p.getInventory().getItem(i), c)) { slot=i; break; }
             if (slot < 0) { msg(p,"&cBạn cần chìa khóa phù hợp."); return; }
-            ItemStack k = p.getInventory().getItem(slot);
+            ItemStack k = p.getInventory().getItem(slot);spent=k.clone();spent.setAmount(1);
             if (k.getAmount()==1) p.getInventory().setItem(slot, null);
             else { k.setAmount(k.getAmount()-1); p.getInventory().setItem(slot,k); }
             }
-            give(p, selected.item());
+            if(!advanced.deliver(p,selected)){
+                if(spent!=null)give(p,spent);else if(!changeKeys(p,p.getUniqueId(),c.id(),1))getLogger().severe("Không hoàn được key cho "+p.getUniqueId()+" / "+c.id());
+                msg(p,"Không thể cấp tiền thưởng. Đã yêu cầu hoàn chìa khóa.");return;
+            }
+            if(selected.broadcast())Bukkit.broadcastMessage(color("&6[KongCrates] &e"+p.getName()+" &fđã trúng phần thưởng &6"+AdvancedRewards.rarity(selected.rarity())+" &ftừ "+c.display()));
             animations.start(p,center,location,animationMode(c.id()),c.rewards(),selected);
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
             p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, p.getLocation().add(0,1,0), 20, .4,.5,.4);
-            msg(p,"&aBạn nhận được "+selected.item().getAmount()+" x "+selected.item().getType().name());
+            msg(p,"&aBạn đã nhận phần thưởng "+AdvancedRewards.rarity(selected.rarity())+"!");
         } finally { opening.remove(p.getUniqueId()); }
     }
     @EventHandler(priority=EventPriority.HIGHEST, ignoreCancelled=true)
