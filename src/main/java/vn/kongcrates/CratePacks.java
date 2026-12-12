@@ -8,7 +8,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.player.PlayerJoinEvent;
 
-final class CratePacks {
+final class CratePacks implements Listener {
     private final KongCrates plugin;
     CratePacks(KongCrates plugin){this.plugin=plugin;}
     void export(){
