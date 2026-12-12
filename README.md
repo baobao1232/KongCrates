@@ -1,7 +1,7 @@
-# KongCrates 0.6.0
+# KongCrates 0.7.0
 Plugin rương thưởng dành cho Paper 1.21.x, Java 21, Maven.
 ## Cài đặt
-Chạy `mvn clean package`, chép target/KongCrates-0.6.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
+Chạy `mvn clean package`, chép target/KongCrates-0.7.0.jar vào plugins và khởi động lại server. Xóa JAR cũ nhưng giữ thư mục cấu hình.
 ## Sử dụng
 - /kc editor: quản lý rương, phần thưởng, chìa khóa, vị trí và hoạt ảnh.
 - /kc create <id>: tạo rương.
@@ -32,3 +32,6 @@ Model nằm ngay tại block bind, không đặt phía trên nữa. Block thật
 
 ## Phase 06
 Chọn loại chìa khóa trong /kc editor > Cài đặt chìa khóa. /kc keys xem ví ảo. /kc give cấp theo loại hiện tại. /kc vkey give|take|check <player> <id> <amount> (check dùng 0). SQLite mặc định; MySQL cần tạo database và cấu hình URL, user, password rồi restart. Driver được Paper tải từ Maven Central. Chuyển loại không tự chuyển đổi chìa khóa cũ. Phần thưởng phóng lớn 2.3 lần khi công bố, giữ khoảng 3.4 giây. Chế độ tức thì không trình diễn. SQL đồng bộ trên main thread, chưa phù hợp server tải lớn; chưa có giao dịch nguyên tử giữa SQL và inventory.
+
+## Phase 07
+/kc editor > Phần thưởng > Tạo phần thưởng đặc biệt hoặc chọn phần thưởng cũ > Phần thưởng nâng cao. Hỗ trợ tiền Vault (cần Vault và economy provider), tối đa 20 lệnh console với {player}/{uuid}, tối đa 27 stack kèm, icon đại diện tùy chọn cấp thật, tên/mô tả, 5 độ hiếm và thông báo toàn server. Rank/permission/điểm sử dụng lệnh của plugin tương ứng; không có hệ thống rank riêng. Mở thử chỉ trình diễn. Rương có phần thưởng tiền mà thiếu economy hoặc phần thưởng rỗng sẽ bị khóa mở. Tiền thất bại sẽ thử hoàn key; lệnh console thất bại được ghi log và không rollback phần thưởng đã cấp. Chưa có giao dịch nguyên tử giữa inventory, database và plugin bên ngoài. Chỉ cấp quyền kongcrates.admin cho admin đáng tin cậy vì có thể cấu hình lệnh console.
