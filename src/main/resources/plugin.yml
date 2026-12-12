@@ -1,5 +1,5 @@
 name: KongCrates
-version: 0.7.0
+version: 0.8.0
 main: vn.kongcrates.KongCrates
 api-version: '1.21'
 commands:
@@ -15,4 +15,4 @@ libraries:
   - org.xerial:sqlite-jdbc:3.46.1.0
   - com.mysql:mysql-connector-j:8.4.0
 
-softdepend: [Vault]
+softdepend: [Vault, PlaceholderAPI]
