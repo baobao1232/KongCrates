@@ -40,10 +40,10 @@ public final class KongCrates extends JavaPlugin implements Listener {
         editor = new CrateEditor(this);
         getServer().getPluginManager().registerEvents(editor, this);
         getServer().getPluginManager().registerEvents(this, this);
-        getLogger().info("Đã tải " + rương.size() + " rương.");
+        getLogger().info("Đã tải " + crates.size() + " rương.");
     }
     void loadCrates() {
-        rương.clear(); bindings.clear();
+        crates.clear(); bindings.clear();
         ConfigurationSection root = getConfig().getConfigurationSection("crates");
         if (root != null) for (String id : root.getKeys(false)) {
             if (!id.matches("[a-z0-9_-]{1,32}")) continue;
@@ -65,12 +65,12 @@ public final class KongCrates extends JavaPlugin implements Listener {
             }
             double total = rewards.stream().mapToDouble(Reward::weight).sum();
             if (!Double.isFinite(total)) { getLogger().warning("Danh sách thưởng không hợp lệ: " + id); continue; }
-            rương.put(id, new Crate(id, color(c.getString("display", id)), List.copyOf(rewards)));
+            crates.put(id, new Crate(id, color(c.getString("display", id)), List.copyOf(rewards)));
         }
         ConfigurationSection bs = getConfig().getConfigurationSection("bindings");
         if (bs != null) for (String b : bs.getKeys(false)) {
             String id = bs.getString(b);
-            if (id != null && rương.containsKey(id)) bindings.put(b, id);
+            if (id != null && crates.containsKey(id)) bindings.put(b, id);
         }
     }
     String color(String s) { return ChatColor.translateAlternateColorCodes('&', s); }
@@ -143,7 +143,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     public void interact(PlayerInteractEvent e) {
         if (e.getHand()!=EquipmentSlot.HAND || e.getClickedBlock()==null) return;
         String id = bindings.get(blockId(e.getClickedBlock()));
-        Crate c = rương.get(id); if (c==null) return;
+        Crate c = crates.get(id); if (c==null) return;
         if (e.getAction()!=Action.RIGHT_CLICK_BLOCK && e.getAction()!=Action.LEFT_CLICK_BLOCK) return;
         e.setCancelled(true);
         if (!e.getPlayer().hasPermission("kongcrates.use")) return;
