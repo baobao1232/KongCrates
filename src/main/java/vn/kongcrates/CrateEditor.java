@@ -21,13 +21,13 @@ final class CrateEditor implements Listener {
     private final Map<UUID,String> bindMode = new HashMap<>();
     private void ask(Player p,String prompt,Consumer<String> action) {
         p.closeInventory(); bindMode.remove(p.getUniqueId()); inputs.put(p.getUniqueId(),action);
-        plugin.msg(p,prompt+" (nhập hủy để thoát)");
+        plugin.msg(p,prompt+" (nhập cancel để thoát)");
         Bukkit.getScheduler().runTaskLater(plugin,()->inputs.remove(p.getUniqueId(),action),1200L);
     }
     @EventHandler(priority=EventPriority.LOWEST) public void chat(AsyncPlayerChatEvent e) {
         Player p=e.getPlayer(); Consumer<String> action=inputs.remove(p.getUniqueId()); if(action==null)return;
         e.setCancelled(true); String value=e.getMessage().trim();
-        Bukkit.getScheduler().runTask(plugin,()->{if(!p.isOnline()||!p.hasPermission("kongcrates.admin"))return; if((value.equalsIgnoreCase("cancel")||value.equalsIgnoreCase("hủy"))){list(p,0);return;} action.accept(value);});
+        Bukkit.getScheduler().runTask(plugin,()->{if(!p.isOnline()||!p.hasPermission("kongcrates.admin"))return; if((value.equalsIgnoreCase("cancel")||value.equalsIgnoreCase("hủy")||value.equalsIgnoreCase("huy"))){list(p,0);return;} action.accept(value);});
     }
     @EventHandler public void quit(PlayerQuitEvent e){inputs.remove(e.getPlayer().getUniqueId());bindMode.remove(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.LOWEST) public void bind(PlayerInteractEvent e){
