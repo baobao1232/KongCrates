@@ -21,3 +21,9 @@ resource-pack:
   url: ''
   sha1: ''
   required: false
+
+database:
+  type: sqlite
+  url: 'jdbc:mysql://localhost:3306/kongcrates'
+  user: root
+  password: ''
