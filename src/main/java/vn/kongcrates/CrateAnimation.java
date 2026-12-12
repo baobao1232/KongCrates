@@ -12,8 +12,8 @@ final class CrateAnimation {
     private final Map<UUID,Session> sessions=new HashMap<>();
     private final Set<String> locations=new HashSet<>();
     CrateAnimation(KongCrates plugin){this.plugin=plugin;}
-    static final List<String> MODES=List.of("orbit","rise","spiral","pendulum","burst","roulette","galaxy","double_helix","fountain","crown","portal","meteor","lotus","carousel","instant");
-    static String label(String mode){return switch(mode){case "rise"->"Bay lên";case "spiral"->"Lốc xoáy";case "pendulum"->"Con lắc";case "burst"->"Bùng nổ";case "roulette"->"Vòng quay may mắn";case "galaxy"->"Thiên hà";case "double_helix"->"Xoắn kép";case "fountain"->"Đài phun báu vật";case "crown"->"Vương miện";case "portal"->"Cổng không gian";case "meteor"->"Mưa sao băng";case "lotus"->"Hoa sen ánh sáng";case "carousel"->"Vòng quay báu vật";case "instant"->"Tức thì";default->"Xoay vòng";};}
+    static final List<String> MODES=List.of("orbit","rise","spiral","pendulum","burst","roulette","galaxy","double_helix","fountain","crown","portal","meteor","lotus","carousel","instant","vertical_slots","vault_gate","obsidian_cage","light_pillars","crystal_bloom","ice_shatter","redstone_machine","beacon_ring");
+    static String label(String mode){return switch(mode){case "rise"->"Bay lên";case "spiral"->"Lốc xoáy";case "pendulum"->"Con lắc";case "burst"->"Bùng nổ";case "roulette"->"Vòng quay may mắn";case "galaxy"->"Thiên hà";case "double_helix"->"Xoắn kép";case "fountain"->"Đài phun báu vật";case "crown"->"Vương miện";case "portal"->"Cổng không gian";case "meteor"->"Mưa sao băng";case "lotus"->"Hoa sen ánh sáng";case "carousel"->"Vòng quay báu vật";case "vertical_slots"->"Máy quay dọc";case "vault_gate"->"Cổng kho báu";case "obsidian_cage"->"Lồng hắc ám";case "light_pillars"->"Trụ ánh sáng";case "crystal_bloom"->"Pha lê nở";case "ice_shatter"->"Băng vỡ";case "redstone_machine"->"Máy cơ khí";case "beacon_ring"->"Vòng thiên quang";case "instant"->"Tức thì";default->"Xoay vòng";};}
     boolean busy(Player p,String location){return sessions.containsKey(p.getUniqueId())||(location!=null&&locations.contains(location));}
     void start(Player p,Location center,String location,String mode,List<KongCrates.Reward> pool,KongCrates.Reward winner){
         if(mode.equals("instant"))return;
@@ -25,6 +25,7 @@ final class CrateAnimation {
             s.text=center.getWorld().spawn(center.clone().add(0,1,0),TextDisplay.class,d->{d.setPersistent(false);d.setBillboard(Display.Billboard.CENTER);d.text(Component.text("Đang mở rương..."));d.setTeleportDuration(2);});
             int count=switch(mode){case "galaxy","carousel"->8;case "double_helix","crown","lotus"->6;case "fountain","portal","meteor"->5;default->0;};
             for(int i=0;i<count;i++){final int index=i; ItemDisplay d=center.getWorld().spawn(center,ItemDisplay.class,e->{e.setPersistent(false);e.setItemStack(pool.get(index%pool.size()).item().clone());e.setTeleportDuration(2);e.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(),new org.joml.Quaternionf(),new org.joml.Vector3f(.55f),new org.joml.Quaternionf()));});s.extras.add(d);}
+            s.blocks.addAll(spawnBlocks(s));
             s.task=Bukkit.getScheduler().runTaskTimer(plugin,()->tick(s),0L,2L);
         }catch(RuntimeException ex){finish(s);plugin.getLogger().warning("Không thể chạy hoạt ảnh: "+ex.getMessage());}
     }
@@ -71,6 +72,8 @@ final class CrateAnimation {
                     pos.getWorld().spawnParticle(particle,pos,2,.04,.04,.04,.01);
                 }
             }
+            if(!s.blocks.isEmpty())animateBlocks(s,reveal);
+            if(s.mode.equals("vertical_slots")&&!reveal){at=s.center.clone().add(0,.8+(.7*(1-(s.t%12)/12.0)),0);}
             if(reveal)at=s.center.clone().add(0,1.65+.08*Math.sin(s.t*.15),0);
             at.setYaw((float)(reveal?s.t*3:s.t*9));s.item.teleport(at);s.text.teleport(at.clone().add(0,reveal?1.45:.65,0));
             if(!reveal&&s.t%6==0){s.item.setItemStack(s.pool.get((s.t/6)%s.pool.size()).item().clone());p.playSound(s.center,Sound.BLOCK_NOTE_BLOCK_HAT,.5f,1.3f);}
@@ -82,14 +85,48 @@ final class CrateAnimation {
             if(!reveal)s.center.getWorld().spawnParticle(s.mode.equals("burst")?Particle.FLAME:s.mode.equals("spiral")?Particle.PORTAL:Particle.END_ROD,at,s.mode.equals("burst")?8:3,.1,.1,.1,.01);
         }catch(RuntimeException ex){finish(s);plugin.getLogger().warning("Hoạt ảnh bị gián đoạn: "+ex.getMessage());}
     }
+    private List<BlockDisplay> spawnBlocks(Session s){
+        Material material=switch(s.mode){case "vertical_slots"->Material.QUARTZ_BLOCK;case "vault_gate"->Material.GOLD_BLOCK;case "obsidian_cage"->Material.CRYING_OBSIDIAN;case "light_pillars"->Material.SEA_LANTERN;case "crystal_bloom"->Material.AMETHYST_BLOCK;case "ice_shatter"->Material.PACKED_ICE;case "redstone_machine"->Material.REDSTONE_BLOCK;case "beacon_ring"->Material.BEACON;default->null;};
+        if(material==null)return List.of();
+        int count=s.mode.equals("vault_gate")?6:8;
+        for(int i=0;i<count;i++){
+            BlockDisplay d=s.center.getWorld().spawn(s.center,BlockDisplay.class,e->{e.setPersistent(false);e.setBlock(material.createBlockData());e.setInterpolationDuration(2);e.setTeleportDuration(2);});
+            s.blocks.add(d);
+        }
+        // caller already owns all spawned entities, including on partial failure
+        return List.of();
+    }
+    private void animateBlocks(Session s,boolean reveal){
+        if(reveal){for(BlockDisplay d:s.blocks)d.remove();s.blocks.clear();return;}
+        double t=s.t/72.0;int n=s.blocks.size();
+        for(int j=0;j<n;j++){
+            BlockDisplay d=s.blocks.get(j);double a=j*2*Math.PI/n+s.t*.08,r=1.25,h=.6;float sx=.25f,sy=.25f,sz=.25f;
+            switch(s.mode){
+                case "vertical_slots" -> {a=0;r=j%2==0?-.85:.85;h=.15+(j/2)*.55;sy=.42f;}
+                case "vault_gate" -> {a=0;r=(j%2==0?-1:1)*(.42+1.25*t);h=(j/2)*.42; sx=.42f;sy=.42f;sz=.18f;}
+                case "obsidian_cage" -> {r=.85+Math.max(0,t-.65)*4;h=.65;sy=1.35f;sx=.12f;sz=.12f;}
+                case "light_pillars" -> {r=1.25;h=.15;sy=(float)(.2+1.5*Math.abs(Math.sin(s.t*.1+j)));sx=.12f;sz=.12f;}
+                case "crystal_bloom" -> {r=.2+1.3*Math.sin(Math.PI*t);h=.2+.6*Math.sin(Math.PI*t);sy=.65f;}
+                case "ice_shatter" -> {r=t*1.8;h=.3+1.6*Math.sin(Math.PI*t);sx=sy=sz=(float)(.4*(1-t)+.08);}
+                case "redstone_machine" -> {r=1.05;h=j%2==0?.2:1.1;a=j*Math.PI/2+(j%2==0?1:-1)*s.t*.12;}
+                case "beacon_ring" -> {r=1.2-.6*t;h=1+.6*Math.sin(a);sx=sy=sz=.18f;}
+            }
+            double x=Math.cos(a)*r,z=Math.sin(a)*r;
+            Location pos=s.center.clone().add(x,h,z);
+            d.teleport(pos);d.setInterpolationDelay(0);
+            d.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-sx/2,0,-sz/2),new org.joml.Quaternionf().rotateY((float)a).rotateZ(s.mode.equals("crystal_bloom")?(float)(t*.8):0),new org.joml.Vector3f(sx,sy,sz),new org.joml.Quaternionf()));
+            if(s.t%6==0)pos.getWorld().spawnParticle(Particle.END_ROD,pos,1,0,0,0,0);
+        }
+    }
     private void finish(Session s){
-        if(s.task!=null)s.task.cancel();if(s.item!=null)s.item.remove();if(s.text!=null)s.text.remove();for(ItemDisplay d:s.extras)d.remove();s.extras.clear();
+        if(s.task!=null)s.task.cancel();if(s.item!=null)s.item.remove();if(s.text!=null)s.text.remove();for(ItemDisplay d:s.extras)d.remove();s.extras.clear();for(BlockDisplay d:s.blocks)d.remove();s.blocks.clear();
         sessions.remove(s.player,s);if(s.location!=null)locations.remove(s.location);plugin.models.lid(s.location,false);
     }
     void stopAll(){for(Session s:new ArrayList<>(sessions.values()))finish(s);}
     void stop(UUID player){Session s=sessions.get(player);if(s!=null)finish(s);}
     private static final class Session{
         final UUID player;final String location,mode;final Location center;final List<KongCrates.Reward> pool;final KongCrates.Reward winner;
+        final List<BlockDisplay> blocks=new ArrayList<>();
         final List<ItemDisplay> extras=new ArrayList<>();
         ItemDisplay item;TextDisplay text;BukkitTask task;int t;
         Session(UUID player,String location,Location center,String mode,List<KongCrates.Reward> pool,KongCrates.Reward winner){this.player=player;this.location=location;this.center=center;this.mode=mode;this.pool=pool;this.winner=winner;}
