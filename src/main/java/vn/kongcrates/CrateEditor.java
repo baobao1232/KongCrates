@@ -104,10 +104,28 @@ final class CrateEditor implements Listener {
         button(m,30,Material.REDSTONE_BLOCK,"&cXóa rương",()->confirm(p,id));
         button(m,32,Material.COMPASS,"&eGắn vị trí",()->{p.closeInventory();bindMode.put(p.getUniqueId(),id);plugin.msg(p,"Nhấn chuột phải vào block để gắn rương. /kc editor để hủy."); Bukkit.getScheduler().runTaskLater(plugin,()->bindMode.remove(p.getUniqueId(),id),600L); });
         button(m,34,Material.NAME_TAG,"&eCài đặt chìa khóa",()->keys(p,id));
-        button(m,38,Material.BLAZE_POWDER,"&eHoạt ảnh: "+CrateAnimation.label(plugin.animationMode(id)),()->{if(!exists(id))return;int next=(CrateAnimation.MODES.indexOf(plugin.animationMode(id))+1)%CrateAnimation.MODES.size();plugin.getConfig().set(path(id)+".animation",CrateAnimation.MODES.get(next));save();detail(p,id);},"&7Bấm để đổi kiểu hoạt ảnh");
+        button(m,38,Material.BLAZE_POWDER,"&eHoạt ảnh: "+CrateAnimation.label(plugin.animationMode(id)),()->animationMenu(p,id),"&7Bấm để chọn hoạt ảnh");
+        button(m,40,Material.OAK_SIGN,"&bChữ nổi",()->hologramMenu(p,id));
         button(m,36,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))plugin.testRoll(p,plugin.crates.get(id));},"&7Không mất chìa khóa và không nhận thưởng");
         button(m,49,Material.ARROW,"&eQuay lại",()->list(p,0));
         p.openInventory(m.inventory);
+    }
+    private void animationMenu(Player p,String id){
+        if(!exists(id)){list(p,0);return;}
+        Menu m=menu("&8Chọn hoạt ảnh");
+        Material[] icons={Material.ENDER_PEARL,Material.FEATHER,Material.BLAZE_POWDER,Material.ENDER_EYE,Material.FIREWORK_ROCKET,Material.AMETHYST_SHARD,Material.CLOCK};
+        for(int j=0;j<CrateAnimation.MODES.size();j++){String mode=CrateAnimation.MODES.get(j);button(m,10+j,icons[j],"&e"+CrateAnimation.label(mode),()->{if(exists(id)){plugin.getConfig().set(path(id)+".animation",mode);save();animationMenu(p,id);}},mode.equals(plugin.animationMode(id))?"&aĐang sử dụng":"&7Bấm để chọn");}
+        button(m,40,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))plugin.testRoll(p,plugin.crates.get(id));});
+        button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));p.openInventory(m.inventory);
+    }
+    private void hologramMenu(Player p,String id){
+        if(!exists(id)){list(p,0);return;}
+        Menu m=menu("&8Cài đặt chữ nổi");String base=path(id)+".hologram";
+        boolean enabled=plugin.getConfig().getBoolean(base+".enabled",true);
+        button(m,20,enabled?Material.LIME_DYE:Material.GRAY_DYE,enabled?"&aĐang bật":"&cĐang tắt",()->{if(exists(id)){plugin.getConfig().set(base+".enabled",!plugin.getConfig().getBoolean(base+".enabled",true));save();hologramMenu(p,id);}});
+        button(m,22,Material.NAME_TAG,"&eNội dung chữ nổi",()->ask(p,"Nhập chữ nổi, dùng {crate} cho tên rương và | để xuống dòng",value->{if(exists(id)&&!value.isBlank()&&value.length()<=200){plugin.getConfig().set(base+".text",value);save();}hologramMenu(p,id);}));
+        button(m,24,Material.FEATHER,"&eĐộ cao",()->ask(p,"Nhập độ cao (1 đến 5 ô)",value->{try{double h=Double.parseDouble(value.replace(',','.'));if(!Double.isFinite(h)||h<1||h>5)throw new NumberFormatException();if(exists(id)){plugin.getConfig().set(base+".height",h);save();}}catch(NumberFormatException ex){plugin.msg(p,"Độ cao không hợp lệ.");}hologramMenu(p,id);}));
+        button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));p.openInventory(m.inventory);
     }
     private void keys(Player p,String id){
         if(!exists(id)){list(p,0);return;}
@@ -138,7 +156,6 @@ final class CrateEditor implements Listener {
         for(int j=current*45;j<Math.min(rs.size(),current*45+45);j++) {
             var r=rs.get(j); ItemStack i=r.item().clone(); ItemMeta meta=i.getItemMeta();
             List<String> lore=meta.hasLore()?new ArrayList<>(meta.getLore()):new ArrayList<>();
-            lore.add(plugin.color("&7Trọng số: "+r.weight()));
             lore.add(plugin.color("&eTỉ lệ: "+String.format(Locale.ROOT,"%.2f%%",r.weight()/total*100)));
             lore.add(plugin.color("&bBấm để chỉnh sửa")); meta.setLore(lore); i.setItemMeta(meta);
             m.inventory.setItem(j%45,i); m.actions.put(j%45,()->reward(p,id,r.id()));
@@ -148,19 +165,34 @@ final class CrateEditor implements Listener {
         button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));
         button(m,53,Material.ARROW,"&eTrang sau",()->rewards(p,id,current+1)); p.openInventory(m.inventory);
     }
+    private double chance(String id,String rid){
+        var c=plugin.crates.get(id);if(c==null)return 0;
+        double total=c.rewards().stream().mapToDouble(KongCrates.Reward::weight).sum();
+        return total<=0?0:c.rewards().stream().filter(r->r.id().equals(rid)).mapToDouble(r->100*r.weight()/total).findFirst().orElse(0);
+    }
+    private void setChance(Player p,String id,String rid,double percent){
+        var c=plugin.crates.get(id);if(c==null)return;
+        if(c.rewards().stream().noneMatch(r->r.id().equals(rid)))return;
+        if(c.rewards().size()==1){plugin.msg(p,"Chỉ có một phần thưởng nên tỉ lệ luôn là 100%.");return;}
+        if(!Double.isFinite(percent)||percent<0.01||percent>99.99){plugin.msg(p,"Tỉ lệ phải từ 0.01% đến 99.99%.");return;}
+        double other=c.rewards().stream().filter(r->!r.id().equals(rid)).mapToDouble(KongCrates.Reward::weight).sum();
+        for(var r:c.rewards())plugin.getConfig().set(path(id)+".rewards."+r.id()+".weight",r.id().equals(rid)?percent:r.weight()/other*(100-percent));
+        save();plugin.msg(p,"Đã đặt tỉ lệ trúng "+percent+"%. Tổng tỉ lệ là 100%.");
+    }
     private void reward(Player p,String id,String rid) {
         if(!exists(id)){list(p,0);return;}
         var r=plugin.crates.get(id).rewards().stream().filter(x->x.id().equals(rid)).findFirst().orElse(null);
         if(r==null){rewards(p,id,0);return;}
         String base=path(id)+".rewards."+rid;
         Menu m=menu("&8Chỉnh phần thưởng"); m.inventory.setItem(13,r.item().clone());
+        double chance=chance(id,rid);
         int[] steps={-10,-1,1,10}; int[] slots={19,20,24,25};
-        for(int j=0;j<steps.length;j++){int d=steps[j];button(m,slots[j],d<0?Material.RED_DYE:Material.LIME_DYE,"&eTrọng số "+(d>0?"+":"")+d,()->{
-            if(!plugin.getConfig().contains(base))return;
-            double old=plugin.getConfig().getDouble(base+".weight");
-            plugin.getConfig().set(base+".weight",Math.max(0.01,Math.min(1000000,old+d))); save();reward(p,id,rid);
+        for(int j=0;j<steps.length;j++){int d=steps[j];button(m,slots[j],d<0?Material.RED_DYE:Material.LIME_DYE,"&eTỉ lệ "+(d>0?"+":"")+d+"%",()->{
+            setChance(p,id,rid,Math.max(0.01,Math.min(99.99,chance(id,rid)+d)));reward(p,id,rid);
         });}
-        button(m,22,Material.PAPER,"&eTrọng số: "+r.weight(),()->ask(p,"Nhập trọng số (0.01 đến 1000000)",value->{try{double w=Double.parseDouble(value);if(!Double.isFinite(w)||w<0.01||w>1000000)throw new NumberFormatException();if(plugin.getConfig().contains(base)){plugin.getConfig().set(base+".weight",w);save();}}catch(NumberFormatException ex){plugin.msg(p,"Trọng số không hợp lệ.");}reward(p,id,rid);}));
+        button(m,22,Material.PAPER,"&eTỉ lệ trúng: "+String.format(Locale.ROOT,"%.2f%%",chance),()->ask(p,"Nhập phần trăm trúng (0.01 đến 99.99; ví dụ 5 hoặc 2.5)",value->{
+            try{setChance(p,id,rid,Double.parseDouble(value.replace("%","").replace(',','.').trim()));}catch(NumberFormatException ex){plugin.msg(p,"Tỉ lệ không hợp lệ.");}reward(p,id,rid);
+        }),"&7Bấm để nhập phần trăm","&7Các phần thưởng khác tự điều chỉnh");
         for(int d:new int[]{-1,1}) button(m,d<0?29:33,Material.HOPPER,"&eSố lượng "+(d>0?"+1":"-1"),()->{
             if(!exists(id))return;
             var live=plugin.crates.get(id).rewards().stream().filter(x->x.id().equals(rid)).findFirst().orElse(null);if(live==null)return;
