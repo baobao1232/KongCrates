@@ -78,9 +78,10 @@ final class CrateEditor implements Listener {
         Menu m=menu("&8KongCrates | Danh sách rương");
         for(int j=current*45;j<Math.min(ids.size(),current*45+45);j++) {
             String id=ids.get(j);
-            button(m,j%45,Material.CHEST,plugin.crates.get(id).display(),()->detail(p,id),"&7ID: "+id,"&eBấm để chỉnh sửa");
+            ItemStack icon=currentModel(id);ItemMeta meta=icon.getItemMeta();meta.setDisplayName(plugin.crates.get(id).display());List<String> lore=new ArrayList<>(meta.getLore());lore.add(plugin.color("&7ID: "+id));lore.add(plugin.color("&eBấm để chỉnh sửa rương"));meta.setLore(lore);icon.setItemMeta(meta);m.inventory.setItem(j%45,icon);m.actions.put(j%45,()->detail(p,id));
         }
         button(m,45,Material.ARROW,"&eTrang trước",()->list(p,current-1));
+        button(m,47,Material.BOOK,"&eNhật ký",()->auditMenu(p,null,null));
         button(m,49,Material.EMERALD,"&aTạo rương",()->{
             ask(p,"Nhập ID rương (chữ thường không dấu, số, _ hoặc -)",id->{
                 if(!id.matches("[a-z0-9_-]{1,32}")||plugin.getConfig().contains(path(id))){plugin.msg(p,"ID không hợp lệ hoặc đã tồn tại.");list(p,0);return;}
@@ -90,11 +91,50 @@ final class CrateEditor implements Listener {
         button(m,53,Material.ARROW,"&eTrang sau",()->list(p,current+1));
         p.openInventory(m.inventory);
     }
+    void auditMenu(Player p,String player,String crate){
+        if(!p.hasPermission("kongcrates.admin"))return;
+        Menu m=menu("&8Nhật ký KongCrates");
+        button(m,10,Material.BOOK,"&eLịch sử mở",()->auditRows(p,player,crate,"OPEN",Long.MAX_VALUE,List.of()));
+        button(m,12,Material.TRIPWIRE_HOOK,"&eNhật ký chìa khóa",()->auditRows(p,player,crate,"KEY",Long.MAX_VALUE,List.of()));
+        button(m,14,Material.PLAYER_HEAD,"&eLọc người chơi",()->ask(p,"Nhập tên người chơi đã từng vào server hoặc UUID; * để bỏ lọc",v->{
+            if(v.equals("*")){auditMenu(p,null,crate);return;}
+            try{UUID uuid;try{uuid=UUID.fromString(v);}catch(IllegalArgumentException ex){var target=Bukkit.getOfflinePlayerIfCached(v);if(target==null){plugin.msg(p,"Không tìm thấy người chơi trong cache; hãy nhập UUID.");auditMenu(p,player,crate);return;}uuid=target.getUniqueId();}auditMenu(p,uuid.toString(),crate);}catch(RuntimeException ex){auditMenu(p,player,crate);}
+        }),"&7"+(player==null?"Tất cả":player));
+        button(m,16,Material.CHEST,"&eLọc rương",()->ask(p,"Nhập ID rương hoặc * để bỏ lọc",v->auditMenu(p,player,v.equals("*")?null:v.matches("[a-z0-9_-]{1,32}")?v:crate)),"&7"+(crate==null?"Tất cả":crate));
+        if(crate!=null)button(m,22,Material.PAPER,"&eThống kê tỉ lệ thực tế",()->winStats(p,crate,0));
+        button(m,49,Material.ARROW,"&eQuay lại",()->list(p,0));p.openInventory(m.inventory);
+    }
+    private void auditRows(Player p,String player,String crate,String kind,long before,List<Long> previous){
+        if(!p.hasPermission("kongcrates.admin"))return;
+        try{
+            var rows=plugin.virtualKeys.history(player,crate,kind,before);Menu m=menu("&8"+(kind.equals("OPEN")?"Lịch sử mở":"Nhật ký chìa khóa"));
+            for(int j=0;j<Math.min(45,rows.size());j++){
+                var a=rows.get(j);String time=java.time.Instant.ofEpochMilli(a.time()).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"));
+                String action=switch(a.kind()){case "OPEN"->"Mở rương";case "KEY_GIVE","VKEY_GIVE"->"Cấp chìa khóa";case "KEY_REFUND"->"Hoàn chìa khóa";default->"Trừ chìa khóa";};
+                m.inventory.setItem(j,icon(kind.equals("OPEN")?Material.CHEST:Material.TRIPWIRE_HOOK,"&e"+action+" #"+a.id(),"&7"+time,"&7UUID: "+a.player(),"&7Thực hiện: "+a.actor(),"&7Rương: "+a.crate(),"&7Thay đổi: "+a.delta(),"&7"+a.detail()));
+            }
+            if(!previous.isEmpty())button(m,45,Material.ARROW,"&eTrang trước",()->auditRows(p,player,crate,kind,previous.get(previous.size()-1),previous.subList(0,previous.size()-1)));
+            if(rows.size()>45)button(m,53,Material.ARROW,"&eTrang sau",()->{List<Long> trail=new ArrayList<>(previous);trail.add(before);auditRows(p,player,crate,kind,rows.get(44).id(),trail);});
+            button(m,49,Material.ARROW,"&eQuay lại",()->auditMenu(p,player,crate));p.openInventory(m.inventory);
+        }catch(Exception ex){plugin.msg(p,"Không đọc được nhật ký: "+ex.getClass().getSimpleName());}
+    }
+    private void winStats(Player p,String id,int page){
+        try{
+            var wins=plugin.virtualKeys.wins(id);long total=wins.stream().mapToLong(VirtualKeys.Win::count).sum();Menu m=menu("&8Thống kê | "+id);
+            var c=plugin.crates.get(id);int current=Math.max(0,Math.min(page,Math.max(0,(wins.size()-1)/45)));
+            for(int j=current*45;j<Math.min(wins.size(),current*45+45);j++){
+                var w=wins.get(j);var reward=c==null?null:c.rewards().stream().filter(r->r.id().equals(w.reward())).findFirst().orElse(null);
+                ItemStack i=reward==null?new ItemStack(Material.PAPER):reward.item().clone();ItemMeta meta=i.getItemMeta();
+                List<String> lore=meta.hasLore()?new ArrayList<>(meta.getLore()):new ArrayList<>();lore.add(plugin.color("&7ID: "+w.reward()));lore.add(plugin.color("&eSố lần trúng: "+w.count()));lore.add(plugin.color("&eTỉ lệ thực tế: "+String.format(Locale.ROOT,"%.2f%%",100.0*w.count()/total)));if(reward!=null)lore.add(plugin.color("&7Tỉ lệ cấu hình hiện tại: "+String.format(Locale.ROOT,"%.2f%%",chance(id,w.reward()))));meta.setLore(lore);i.setItemMeta(meta);m.inventory.setItem(j%45,i);
+            }
+            button(m,45,Material.ARROW,"&eTrang trước",()->winStats(p,id,current-1));button(m,53,Material.ARROW,"&eTrang sau",()->winStats(p,id,current+1));button(m,49,Material.ARROW,"&eQuay lại | Tổng lượt ghi nhận: "+total,()->auditMenu(p,null,id));p.openInventory(m.inventory);
+        }catch(Exception ex){plugin.msg(p,"Không đọc được thống kê.");}
+    }
     private void detail(Player p,String id) {
         if(!exists(id)) {list(p,0);return;}
         Menu m=menu("&8Chỉnh sửa | "+id);
         button(m,10,Material.CHEST,"&aPhần thưởng",()->rewards(p,id,0),"&7Thêm, xóa hoặc chỉnh phần thưởng");
-        button(m,12,Material.TRIPWIRE_HOOK,"&eNhận chìa khóa",()->{if(exists(id)) {if(plugin.virtual(id))plugin.changeKeys(p,p.getUniqueId(),id,1);else plugin.give(p,plugin.key(plugin.crates.get(id),1));}});
+        button(m,12,Material.TRIPWIRE_HOOK,"&eNhận chìa khóa",()->{if(exists(id)) {if(plugin.virtual(id))plugin.changeKeys(p,p.getUniqueId(),id,1);else plugin.givePhysical(p,plugin.crates.get(id),1,p.getName());}});
         button(m,14,Material.ENDER_EYE,"&bXem trước",()->{if(exists(id)) plugin.preview(p,plugin.crates.get(id));});
         button(m,16,Material.PAPER,"&bĐổi tên",()->ask(p,"Nhập tên hiển thị (hỗ trợ mã màu &)",name->{if(exists(id)&&!name.isBlank()&&name.length()<=100){plugin.getConfig().set(path(id)+".display",name);save();}detail(p,id);}));
         button(m,28,Material.WRITABLE_BOOK,"&eNhân bản",()->{
@@ -112,6 +152,7 @@ final class CrateEditor implements Listener {
         button(m,38,Material.BLAZE_POWDER,"&eHoạt ảnh: "+CrateAnimation.label(plugin.animationMode(id)),()->animationMenu(p,id),"&7Bấm để chọn hoạt ảnh");
         m.inventory.setItem(42,currentModel(id));m.actions.put(42,()->modelMenu(p,id));
         button(m,40,Material.OAK_SIGN,"&bChữ nổi",()->hologramMenu(p,id));
+        button(m,43,Material.BOOK,"&eThống kê rương",()->auditMenu(p,null,id));
         button(m,44,Material.TOTEM_OF_UNDYING,"&eBảo hiểm lượt mở",()->pityMenu(p,id));
         button(m,36,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))testLocations(p,id,0);},"&7Không mất chìa khóa và không nhận thưởng");
         button(m,49,Material.ARROW,"&eQuay lại",()->list(p,0));
@@ -153,8 +194,8 @@ final class CrateEditor implements Listener {
     private void animationMenu(Player p,String id){
         if(!exists(id)){list(p,0);return;}
         Menu m=menu("&8Chọn hoạt ảnh");
-        Material[] icons={Material.ENDER_PEARL,Material.FEATHER,Material.BLAZE_POWDER,Material.ENDER_EYE,Material.FIREWORK_ROCKET,Material.AMETHYST_SHARD,Material.NETHER_STAR,Material.PRISMARINE_CRYSTALS,Material.WATER_BUCKET,Material.GOLDEN_HELMET,Material.ENDER_EYE,Material.FIRE_CHARGE,Material.PINK_TULIP,Material.DIAMOND,Material.CLOCK};
-        for(int j=0;j<CrateAnimation.MODES.size();j++){String mode=CrateAnimation.MODES.get(j);button(m,10+j,icons[j],"&e"+CrateAnimation.label(mode),()->{if(exists(id)){plugin.getConfig().set(path(id)+".animation",mode);save();animationMenu(p,id);}},mode.equals(plugin.animationMode(id))?"&aĐang sử dụng":"&7Bấm để chọn");}
+        Material[] icons={Material.ENDER_PEARL,Material.FEATHER,Material.BLAZE_POWDER,Material.ENDER_EYE,Material.FIREWORK_ROCKET,Material.AMETHYST_SHARD,Material.NETHER_STAR,Material.PRISMARINE_CRYSTALS,Material.WATER_BUCKET,Material.GOLDEN_HELMET,Material.ENDER_EYE,Material.FIRE_CHARGE,Material.PINK_TULIP,Material.DIAMOND,Material.CLOCK,Material.QUARTZ_BLOCK,Material.GOLD_BLOCK,Material.OBSIDIAN,Material.SEA_LANTERN,Material.AMETHYST_BLOCK,Material.ICE,Material.REDSTONE_BLOCK,Material.BEACON};
+        for(int j=0;j<CrateAnimation.MODES.size();j++){String mode=CrateAnimation.MODES.get(j);button(m,j,icons[j%icons.length],"&e"+CrateAnimation.label(mode),()->{if(exists(id)){plugin.getConfig().set(path(id)+".animation",mode);save();animationMenu(p,id);}},mode.equals(plugin.animationMode(id))?"&aĐang sử dụng":"&7Bấm để chọn");}
         button(m,40,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))testLocations(p,id,0);});
         button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));p.openInventory(m.inventory);
     }
