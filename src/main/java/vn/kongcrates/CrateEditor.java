@@ -44,6 +44,9 @@ final class CrateEditor implements Listener {
         String keyTo;
         String modelTo;
         boolean wallet;
+        String rewardIconPath;
+        String rewardExtraPath;
+        Runnable rewardRefresh;
         Menu() {}
         public Inventory getInventory() { return inventory; }
     }
@@ -199,12 +202,18 @@ final class CrateEditor implements Listener {
         for(int j=current*45;j<Math.min(rs.size(),current*45+45);j++) {
             var r=rs.get(j); ItemStack i=r.item().clone(); ItemMeta meta=i.getItemMeta();
             List<String> lore=meta.hasLore()?new ArrayList<>(meta.getLore()):new ArrayList<>();
+            lore.add(plugin.color("&7Độ hiếm: "+AdvancedRewards.rarity(r.rarity())));
             lore.add(plugin.color("&eTỉ lệ: "+String.format(Locale.ROOT,"%.2f%%",r.weight()/total*100)));
             lore.add(plugin.color("&bBấm để chỉnh sửa")); meta.setLore(lore); i.setItemMeta(meta);
             m.inventory.setItem(j%45,i); m.actions.put(j%45,()->reward(p,id,r.id()));
         }
         button(m,45,Material.ARROW,"&eTrang trước",()->rewards(p,id,current-1));
         button(m,48,Material.BOOK,"&aThêm phần thưởng",()->plugin.msg(p,"Bấm vào vật phẩm trong túi đồ để sao chép."),"&7Bấm vật phẩm trong túi đồ");
+        button(m,50,Material.EMERALD,"&aTạo phần thưởng đặc biệt",()->{
+            if(!exists(id)||plugin.crates.get(id).rewards().size()>=54){plugin.msg(p,"Tối đa 54 phần thưởng.");return;}
+            String rid=UUID.randomUUID().toString(),base=path(id)+".rewards."+rid;
+            plugin.getConfig().set(base+".stack",new ItemStack(Material.PAPER));plugin.getConfig().set(base+".weight",10.0);plugin.getConfig().set(base+".give-icon",false);save();advancedMenu(p,id,rid);
+        });
         button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));
         button(m,53,Material.ARROW,"&eTrang sau",()->rewards(p,id,current+1)); p.openInventory(m.inventory);
     }
@@ -242,8 +251,45 @@ final class CrateEditor implements Listener {
             ItemStack i=live.item().clone();i.setAmount(Math.max(1,Math.min(i.getMaxStackSize(),i.getAmount()+d)));
             plugin.getConfig().set(base+".stack",i);save();reward(p,id,rid);
         });
+        button(m,36,Material.NETHER_STAR,"&ePhần thưởng nâng cao",()->advancedMenu(p,id,rid));
         button(m,40,Material.BARRIER,"&cXóa phần thưởng",()->{plugin.getConfig().set(base,null);save();rewards(p,id,0);});
         button(m,49,Material.ARROW,"&eQuay lại",()->rewards(p,id,0));p.openInventory(m.inventory);
+    }
+    private boolean rewardExists(String base){return plugin.getConfig().isConfigurationSection(base);}
+    private void advancedMenu(Player p,String id,String rid){
+        String base=path(id)+".rewards."+rid;
+        if(!exists(id)||!rewardExists(base)){rewards(p,id,0);return;}
+        var cfg=plugin.getConfig();
+        var r=plugin.crates.get(id).rewards().stream().filter(v->v.id().equals(rid)).findFirst().orElse(null);
+        if(r==null){rewards(p,id,0);return;}
+        Menu m=menu("&8Phần thưởng nâng cao");m.inventory.setItem(4,r.item().clone());
+        button(m,10,Material.NETHER_STAR,"&eĐộ hiếm: "+AdvancedRewards.rarity(r.rarity()),()->{if(rewardExists(base)){int next=(AdvancedRewards.RARITIES.indexOf(r.rarity())+1)%AdvancedRewards.RARITIES.size();cfg.set(base+".rarity",AdvancedRewards.RARITIES.get(next));save();}advancedMenu(p,id,rid);});
+        button(m,12,Material.EMERALD,"&aTiền: "+r.money(),()->ask(p,"Nhập số tiền Vault (0 để tắt)",value->{try{double n=Double.parseDouble(value.replace(',','.'));if(!Double.isFinite(n)||n<0||n>1e12)throw new NumberFormatException();if(rewardExists(base)){cfg.set(base+".money",n);save();}}catch(NumberFormatException ex){plugin.msg(p,"Số tiền không hợp lệ.");}advancedMenu(p,id,rid);}),plugin.advanced.economy()==null?"&cChưa có Vault/Economy":"&aVault khả dụng");
+        button(m,14,Material.COMMAND_BLOCK,"&eLệnh thưởng: "+r.commands().size(),()->commandMenu(p,id,rid));
+        button(m,16,Material.CHEST,"&eVật phẩm kèm: "+r.extras().size(),()->extraMenu(p,id,rid));
+        button(m,28,r.giveIcon()?Material.LIME_DYE:Material.GRAY_DYE,r.giveIcon()?"&aCấp cả vật phẩm đại diện":"&7Chỉ dùng icon hiển thị",()->{if(rewardExists(base)){cfg.set(base+".give-icon",!r.giveIcon());save();}advancedMenu(p,id,rid);});
+        button(m,30,Material.NAME_TAG,"&eĐổi tên hiển thị",()->ask(p,"Nhập tên (hỗ trợ mã màu &)",value->{if(rewardExists(base)&&!value.isBlank()&&value.length()<=100){ItemStack i=r.item().clone();ItemMeta meta=i.getItemMeta();meta.setDisplayName(plugin.color(value));i.setItemMeta(meta);cfg.set(base+".stack",i);save();}advancedMenu(p,id,rid);}));
+        button(m,32,Material.PAPER,"&eĐổi mô tả",()->ask(p,"Nhập mô tả, dùng | để xuống dòng",value->{if(rewardExists(base)&&value.length()<=300){ItemStack i=r.item().clone();ItemMeta meta=i.getItemMeta();meta.setLore(Arrays.stream(value.split("\\|")).map(plugin::color).toList());i.setItemMeta(meta);cfg.set(base+".stack",i);save();}advancedMenu(p,id,rid);}));
+        button(m,34,Material.BELL,r.broadcast()?"&aThông báo toàn server: Bật":"&7Thông báo toàn server: Tắt",()->{if(rewardExists(base)){cfg.set(base+".broadcast",!r.broadcast());save();}advancedMenu(p,id,rid);});
+        m.rewardIconPath=base;m.rewardRefresh=()->advancedMenu(p,id,rid);
+        button(m,40,Material.ITEM_FRAME,"&bĐổi icon",()->plugin.msg(p,"Bấm vật phẩm trong túi đồ để đổi icon."));
+        button(m,49,Material.ARROW,"&eQuay lại",()->reward(p,id,rid));p.openInventory(m.inventory);
+    }
+    private void commandMenu(Player p,String id,String rid){
+        String base=path(id)+".rewards."+rid;if(!rewardExists(base)){rewards(p,id,0);return;}
+        List<String> cmds=plugin.getConfig().getStringList(base+".commands");
+        Menu m=menu("&8Lệnh thưởng");
+        for(int j=0;j<Math.min(20,cmds.size());j++){int index=j;String line=cmds.get(j);button(m,j,Material.COMMAND_BLOCK,"&eLệnh "+(j+1),()->{if(rewardExists(base)){List<String> live=plugin.getConfig().getStringList(base+".commands");if(index<live.size()&&live.get(index).equals(line)){live.remove(index);plugin.getConfig().set(base+".commands",live);save();}}commandMenu(p,id,rid);},"&7"+line,"&cBấm để xóa");}
+        button(m,40,Material.EMERALD,"&aThêm lệnh console",()->ask(p,"Nhập lệnh không có dấu / đầu dòng; dùng {player}, {uuid}",value->{if(rewardExists(base)){List<String> live=plugin.getConfig().getStringList(base+".commands");if(!value.isBlank()&&value.length()<=512&&live.size()<20){live.add(value);plugin.getConfig().set(base+".commands",live);save();}}commandMenu(p,id,rid);}));
+        button(m,49,Material.ARROW,"&eQuay lại",()->advancedMenu(p,id,rid));p.openInventory(m.inventory);
+    }
+    private void extraMenu(Player p,String id,String rid){
+        String base=path(id)+".rewards."+rid;if(!rewardExists(base)){rewards(p,id,0);return;}
+        List<?> raw=plugin.getConfig().getList(base+".extra-items",List.of());Menu m=menu("&8Vật phẩm kèm");
+        for(int j=0;j<Math.min(27,raw.size());j++){if(!(raw.get(j) instanceof ItemStack i))continue;int index=j;m.inventory.setItem(j,i.clone());m.actions.put(j,()->{if(rewardExists(base)){List<Object> live=new ArrayList<>(plugin.getConfig().getList(base+".extra-items",List.of()));if(index<live.size()&&Objects.equals(live.get(index),i)){live.remove(index);plugin.getConfig().set(base+".extra-items",live);save();}}extraMenu(p,id,rid);});}
+        m.rewardExtraPath=base;m.rewardRefresh=()->extraMenu(p,id,rid);
+        button(m,40,Material.BOOK,"&aThêm vật phẩm",()->plugin.msg(p,"Bấm vật phẩm trong túi đồ để sao chép. Bấm vật phẩm kèm để xóa."));
+        button(m,49,Material.ARROW,"&eQuay lại",()->advancedMenu(p,id,rid));p.openInventory(m.inventory);
     }
     @EventHandler public void click(InventoryClickEvent e) {
         if(!(e.getView().getTopInventory().getHolder() instanceof Menu m))return;
@@ -255,6 +301,16 @@ final class CrateEditor implements Listener {
         int slot=e.getRawSlot();
         if(slot<0)return;
         if(slot>=m.inventory.getSize()) {
+            if(m.rewardIconPath!=null||m.rewardExtraPath!=null){
+                ItemStack i=e.getCurrentItem();if(i==null||i.getType().isAir())return;ItemStack copy=i.clone();
+                Bukkit.getScheduler().runTask(plugin,()->{
+                    if(!p.isOnline()||!p.hasPermission("kongcrates.admin")||p.getOpenInventory().getTopInventory().getHolder()!=m)return;
+                    String base=m.rewardIconPath!=null?m.rewardIconPath:m.rewardExtraPath;if(!rewardExists(base))return;
+                    if(m.rewardIconPath!=null)plugin.getConfig().set(base+".stack",copy);
+                    else{List<Object> live=new ArrayList<>(plugin.getConfig().getList(base+".extra-items",List.of()));if(live.size()>=27){plugin.msg(p,"Tối đa 27 vật phẩm kèm.");return;}live.add(copy);plugin.getConfig().set(base+".extra-items",live);}
+                    save();m.rewardRefresh.run();
+                });return;
+            }
             if(m.modelTo!=null&&exists(m.modelTo)){
                 ItemStack i=e.getCurrentItem();if(i==null||i.getType().isAir())return;ItemStack copy=i.clone();copy.setAmount(1);
                 Bukkit.getScheduler().runTask(plugin,()->{if(p.isOnline()&&p.hasPermission("kongcrates.admin")&&p.getOpenInventory().getTopInventory().getHolder()==m&&exists(m.modelTo)){String base=path(m.modelTo)+".model";plugin.getConfig().set(base+".item",copy);plugin.getConfig().set(base+".type","custom");save();modelMenu(p,m.modelTo);}});return;
