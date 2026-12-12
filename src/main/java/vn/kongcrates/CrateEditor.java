@@ -21,20 +21,20 @@ final class CrateEditor implements Listener {
     private final Map<UUID,String> bindMode = new HashMap<>();
     private void ask(Player p,String prompt,Consumer<String> action) {
         p.closeInventory(); bindMode.remove(p.getUniqueId()); inputs.put(p.getUniqueId(),action);
-        plugin.msg(p,prompt+" (type cancel to abort)");
+        plugin.msg(p,prompt+" (nhập hủy để thoát)");
         Bukkit.getScheduler().runTaskLater(plugin,()->inputs.remove(p.getUniqueId(),action),1200L);
     }
     @EventHandler(priority=EventPriority.LOWEST) public void chat(AsyncPlayerChatEvent e) {
         Player p=e.getPlayer(); Consumer<String> action=inputs.remove(p.getUniqueId()); if(action==null)return;
         e.setCancelled(true); String value=e.getMessage().trim();
-        Bukkit.getScheduler().runTask(plugin,()->{if(!p.isOnline()||!p.hasPermission("kongcrates.admin"))return; if(value.equalsIgnoreCase("cancel")){list(p,0);return;} action.accept(value);});
+        Bukkit.getScheduler().runTask(plugin,()->{if(!p.isOnline()||!p.hasPermission("kongcrates.admin"))return; if((value.equalsIgnoreCase("cancel")||value.equalsIgnoreCase("hủy"))){list(p,0);return;} action.accept(value);});
     }
     @EventHandler public void quit(PlayerQuitEvent e){inputs.remove(e.getPlayer().getUniqueId());bindMode.remove(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.LOWEST) public void bind(PlayerInteractEvent e){
         Player p=e.getPlayer(); String id=bindMode.get(p.getUniqueId());
         if(id==null||e.getHand()!=EquipmentSlot.HAND||e.getAction()!=Action.RIGHT_CLICK_BLOCK||e.getClickedBlock()==null)return;
         bindMode.remove(p.getUniqueId()); if(!p.hasPermission("kongcrates.admin")||!exists(id))return;
-        e.setCancelled(true); plugin.getConfig().set("bindings."+plugin.blockId(e.getClickedBlock()),id);save();plugin.msg(p,"Bound "+id); Bukkit.getScheduler().runTask(plugin,()->{if(p.isOnline()&&p.hasPermission("kongcrates.admin"))detail(p,id);});
+        e.setCancelled(true); plugin.getConfig().set("bindings."+plugin.blockId(e.getClickedBlock()),id);save();plugin.msg(p,"Đã gắn rương "+id); Bukkit.getScheduler().runTask(plugin,()->{if(p.isOnline()&&p.hasPermission("kongcrates.admin"))detail(p,id);});
     }
     CrateEditor(KongCrates plugin) { this.plugin = plugin; }
     private static final class Menu implements InventoryHolder {
@@ -70,29 +70,29 @@ final class CrateEditor implements Listener {
         inputs.remove(p.getUniqueId()); bindMode.remove(p.getUniqueId());
         List<String> ids = new ArrayList<>(plugin.crates.keySet());
         int current=Math.max(0,Math.min(page,Math.max(0,(ids.size()-1)/45)));
-        Menu m=menu("&8KongCrates | Crates");
+        Menu m=menu("&8KongCrates | Danh sách rương");
         for(int j=current*45;j<Math.min(ids.size(),current*45+45);j++) {
             String id=ids.get(j);
-            button(m,j%45,Material.CHEST,plugin.crates.get(id).display(),()->detail(p,id),"&7ID: "+id,"&eClick to edit");
+            button(m,j%45,Material.CHEST,plugin.crates.get(id).display(),()->detail(p,id),"&7ID: "+id,"&eBấm để chỉnh sửa");
         }
-        button(m,45,Material.ARROW,"&ePrevious",()->list(p,current-1));
-        button(m,49,Material.EMERALD,"&aCreate crate",()->{
-            ask(p,"Enter a unique crate ID (lowercase letters, numbers, _ or -)",id->{
-                if(!id.matches("[a-z0-9_-]{1,32}")||plugin.getConfig().contains(path(id))){plugin.msg(p,"Invalid or duplicate ID.");list(p,0);return;}
+        button(m,45,Material.ARROW,"&eTrang trước",()->list(p,current-1));
+        button(m,49,Material.EMERALD,"&aTạo rương",()->{
+            ask(p,"Nhập ID rương (chữ thường không dấu, số, _ hoặc -)",id->{
+                if(!id.matches("[a-z0-9_-]{1,32}")||plugin.getConfig().contains(path(id))){plugin.msg(p,"ID không hợp lệ hoặc đã tồn tại.");list(p,0);return;}
                 plugin.getConfig().set(path(id)+".display","&a"+id);plugin.getConfig().createSection(path(id)+".rewards");save();detail(p,id);
             });
         });
-        button(m,53,Material.ARROW,"&eNext",()->list(p,current+1));
+        button(m,53,Material.ARROW,"&eTrang sau",()->list(p,current+1));
         p.openInventory(m.inventory);
     }
     private void detail(Player p,String id) {
         if(!exists(id)) {list(p,0);return;}
-        Menu m=menu("&8Edit | "+id);
-        button(m,10,Material.CHEST,"&aRewards",()->rewards(p,id,0),"&7Add, remove or edit rewards");
-        button(m,12,Material.TRIPWIRE_HOOK,"&eGive key",()->{if(exists(id)) plugin.give(p,plugin.key(plugin.crates.get(id),1));});
-        button(m,14,Material.ENDER_EYE,"&bPreview",()->{if(exists(id)) plugin.preview(p,plugin.crates.get(id));});
-        button(m,16,Material.PAPER,"&bRename",()->ask(p,"Enter display name (supports & colors)",name->{if(exists(id)&&!name.isBlank()&&name.length()<=100){plugin.getConfig().set(path(id)+".display",name);save();}detail(p,id);}));
-        button(m,28,Material.WRITABLE_BOOK,"&eDuplicate",()->{
+        Menu m=menu("&8Chỉnh sửa | "+id);
+        button(m,10,Material.CHEST,"&aPhần thưởng",()->rewards(p,id,0),"&7Thêm, xóa hoặc chỉnh phần thưởng");
+        button(m,12,Material.TRIPWIRE_HOOK,"&eNhận chìa khóa",()->{if(exists(id)) plugin.give(p,plugin.key(plugin.crates.get(id),1));});
+        button(m,14,Material.ENDER_EYE,"&bXem trước",()->{if(exists(id)) plugin.preview(p,plugin.crates.get(id));});
+        button(m,16,Material.PAPER,"&bĐổi tên",()->ask(p,"Nhập tên hiển thị (hỗ trợ mã màu &)",name->{if(exists(id)&&!name.isBlank()&&name.length()<=100){plugin.getConfig().set(path(id)+".display",name);save();}detail(p,id);}));
+        button(m,28,Material.WRITABLE_BOOK,"&eNhân bản",()->{
             if(!exists(id)) return;
             String copy=newId("copy_");
             ConfigurationSection src=plugin.getConfig().getConfigurationSection(path(id));
@@ -101,24 +101,25 @@ final class CrateEditor implements Listener {
             for(String k:src.getKeys(true)) if(!src.isConfigurationSection(k)) dst.set(k,src.get(k) instanceof ItemStack i?i.clone():src.get(k));
             save(); detail(p,copy);
         });
-        button(m,30,Material.REDSTONE_BLOCK,"&cDelete crate",()->confirm(p,id));
-        button(m,32,Material.COMPASS,"&eBind location",()->{p.closeInventory();bindMode.put(p.getUniqueId(),id);plugin.msg(p,"Right-click a block to bind. /kc editor cancels."); Bukkit.getScheduler().runTaskLater(plugin,()->bindMode.remove(p.getUniqueId(),id),600L); });
-        button(m,34,Material.NAME_TAG,"&eKey settings",()->keys(p,id));
-        button(m,36,Material.EXPERIENCE_BOTTLE,"&bTest roll",()->{if(exists(id))plugin.testRoll(p,plugin.crates.get(id));},"&7No key consumed or reward granted");
-        button(m,49,Material.ARROW,"&eBack",()->list(p,0));
+        button(m,30,Material.REDSTONE_BLOCK,"&cXóa rương",()->confirm(p,id));
+        button(m,32,Material.COMPASS,"&eGắn vị trí",()->{p.closeInventory();bindMode.put(p.getUniqueId(),id);plugin.msg(p,"Nhấn chuột phải vào block để gắn rương. /kc editor để hủy."); Bukkit.getScheduler().runTaskLater(plugin,()->bindMode.remove(p.getUniqueId(),id),600L); });
+        button(m,34,Material.NAME_TAG,"&eCài đặt chìa khóa",()->keys(p,id));
+        button(m,38,Material.BLAZE_POWDER,"&eHoạt ảnh: "+CrateAnimation.label(plugin.animationMode(id)),()->{if(!exists(id))return;int next=(CrateAnimation.MODES.indexOf(plugin.animationMode(id))+1)%CrateAnimation.MODES.size();plugin.getConfig().set(path(id)+".animation",CrateAnimation.MODES.get(next));save();detail(p,id);},"&7Bấm để đổi kiểu hoạt ảnh");
+        button(m,36,Material.EXPERIENCE_BOTTLE,"&bMở thử",()->{if(exists(id))plugin.testRoll(p,plugin.crates.get(id));},"&7Không mất chìa khóa và không nhận thưởng");
+        button(m,49,Material.ARROW,"&eQuay lại",()->list(p,0));
         p.openInventory(m.inventory);
     }
     private void keys(Player p,String id){
         if(!exists(id)){list(p,0);return;}
-        Menu m=menu("&8Key settings | "+id);m.keyTo=id;m.inventory.setItem(13,plugin.key(plugin.crates.get(id),1));
-        button(m,20,Material.NAME_TAG,"&eChange name",()->ask(p,"Enter key name",name->{if(exists(id)&&!name.isBlank()&&name.length()<=100){plugin.getConfig().set(path(id)+".key-name",name);save();}keys(p,id);}));
-        button(m,22,Material.BOOK,"&aChange appearance",()->plugin.msg(p,"Click a material in your own inventory."),"&7Copies item metadata; does not take your item");
-        button(m,24,Material.TRIPWIRE_HOOK,"&eReset appearance",()->{if(exists(id)){plugin.getConfig().set(path(id)+".key-template",null);save();}keys(p,id);});
-        button(m,49,Material.ARROW,"&eBack",()->detail(p,id));p.openInventory(m.inventory);
+        Menu m=menu("&8Cài đặt chìa khóa | "+id);m.keyTo=id;m.inventory.setItem(13,plugin.key(plugin.crates.get(id),1));
+        button(m,20,Material.NAME_TAG,"&eĐổi tên",()->ask(p,"Nhập tên chìa khóa",name->{if(exists(id)&&!name.isBlank()&&name.length()<=100){plugin.getConfig().set(path(id)+".key-name",name);save();}keys(p,id);}));
+        button(m,22,Material.BOOK,"&aĐổi hình dạng",()->plugin.msg(p,"Bấm vào vật phẩm trong túi đồ của bạn."),"&7Sao chép thuộc tính, không lấy vật phẩm");
+        button(m,24,Material.TRIPWIRE_HOOK,"&eKhôi phục hình dạng",()->{if(exists(id)){plugin.getConfig().set(path(id)+".key-template",null);save();}keys(p,id);});
+        button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));p.openInventory(m.inventory);
     }
     private void confirm(Player p,String id) {
-        Menu m=menu("&4Delete | "+id);
-        button(m,20,Material.RED_WOOL,"&cConfirm deletion",()->{
+        Menu m=menu("&4Xóa | "+id);
+        button(m,20,Material.RED_WOOL,"&cXác nhận xóa",()->{
             if(exists(id)) {
                 plugin.getConfig().set(path(id),null);
                 for(var entry:new HashMap<>(plugin.bindings).entrySet()) if(entry.getValue().equals(id)) plugin.getConfig().set("bindings."+entry.getKey(),null);
@@ -126,48 +127,48 @@ final class CrateEditor implements Listener {
             }
             list(p,0);
         });
-        button(m,24,Material.GREEN_WOOL,"&aCancel",()->detail(p,id)); p.openInventory(m.inventory);
+        button(m,24,Material.GREEN_WOOL,"&aHủy",()->detail(p,id)); p.openInventory(m.inventory);
     }
     private void rewards(Player p,String id,int page) {
         if(!exists(id)){list(p,0);return;}
         var rs=plugin.crates.get(id).rewards();
         int current=Math.max(0,Math.min(page,Math.max(0,(rs.size()-1)/45)));
-        Menu m=menu("&8Rewards | "+id); m.addTo=id;
+        Menu m=menu("&8Phần thưởng | "+id); m.addTo=id;
         double total=rs.stream().mapToDouble(KongCrates.Reward::weight).sum();
         for(int j=current*45;j<Math.min(rs.size(),current*45+45);j++) {
             var r=rs.get(j); ItemStack i=r.item().clone(); ItemMeta meta=i.getItemMeta();
             List<String> lore=meta.hasLore()?new ArrayList<>(meta.getLore()):new ArrayList<>();
-            lore.add(plugin.color("&7Weight: "+r.weight()));
-            lore.add(plugin.color("&eChance: "+String.format(Locale.ROOT,"%.2f%%",r.weight()/total*100)));
-            lore.add(plugin.color("&bClick to edit")); meta.setLore(lore); i.setItemMeta(meta);
+            lore.add(plugin.color("&7Trọng số: "+r.weight()));
+            lore.add(plugin.color("&eTỉ lệ: "+String.format(Locale.ROOT,"%.2f%%",r.weight()/total*100)));
+            lore.add(plugin.color("&bBấm để chỉnh sửa")); meta.setLore(lore); i.setItemMeta(meta);
             m.inventory.setItem(j%45,i); m.actions.put(j%45,()->reward(p,id,r.id()));
         }
-        button(m,45,Material.ARROW,"&ePrevious",()->rewards(p,id,current-1));
-        button(m,48,Material.BOOK,"&aAdd reward",()->plugin.msg(p,"Click an item in your own inventory to copy it."),"&7Click an item in your inventory");
-        button(m,49,Material.ARROW,"&eBack",()->detail(p,id));
-        button(m,53,Material.ARROW,"&eNext",()->rewards(p,id,current+1)); p.openInventory(m.inventory);
+        button(m,45,Material.ARROW,"&eTrang trước",()->rewards(p,id,current-1));
+        button(m,48,Material.BOOK,"&aThêm phần thưởng",()->plugin.msg(p,"Bấm vào vật phẩm trong túi đồ để sao chép."),"&7Bấm vật phẩm trong túi đồ");
+        button(m,49,Material.ARROW,"&eQuay lại",()->detail(p,id));
+        button(m,53,Material.ARROW,"&eTrang sau",()->rewards(p,id,current+1)); p.openInventory(m.inventory);
     }
     private void reward(Player p,String id,String rid) {
         if(!exists(id)){list(p,0);return;}
         var r=plugin.crates.get(id).rewards().stream().filter(x->x.id().equals(rid)).findFirst().orElse(null);
         if(r==null){rewards(p,id,0);return;}
         String base=path(id)+".rewards."+rid;
-        Menu m=menu("&8Reward settings"); m.inventory.setItem(13,r.item().clone());
+        Menu m=menu("&8Chỉnh phần thưởng"); m.inventory.setItem(13,r.item().clone());
         int[] steps={-10,-1,1,10}; int[] slots={19,20,24,25};
-        for(int j=0;j<steps.length;j++){int d=steps[j];button(m,slots[j],d<0?Material.RED_DYE:Material.LIME_DYE,"&eWeight "+(d>0?"+":"")+d,()->{
+        for(int j=0;j<steps.length;j++){int d=steps[j];button(m,slots[j],d<0?Material.RED_DYE:Material.LIME_DYE,"&eTrọng số "+(d>0?"+":"")+d,()->{
             if(!plugin.getConfig().contains(base))return;
             double old=plugin.getConfig().getDouble(base+".weight");
             plugin.getConfig().set(base+".weight",Math.max(0.01,Math.min(1000000,old+d))); save();reward(p,id,rid);
         });}
-        button(m,22,Material.PAPER,"&eWeight: "+r.weight(),()->ask(p,"Enter weight (0.01 to 1000000)",value->{try{double w=Double.parseDouble(value);if(!Double.isFinite(w)||w<0.01||w>1000000)throw new NumberFormatException();if(plugin.getConfig().contains(base)){plugin.getConfig().set(base+".weight",w);save();}}catch(NumberFormatException ex){plugin.msg(p,"Invalid weight.");}reward(p,id,rid);}));
-        for(int d:new int[]{-1,1}) button(m,d<0?29:33,Material.HOPPER,"&eAmount "+(d>0?"+1":"-1"),()->{
+        button(m,22,Material.PAPER,"&eTrọng số: "+r.weight(),()->ask(p,"Nhập trọng số (0.01 đến 1000000)",value->{try{double w=Double.parseDouble(value);if(!Double.isFinite(w)||w<0.01||w>1000000)throw new NumberFormatException();if(plugin.getConfig().contains(base)){plugin.getConfig().set(base+".weight",w);save();}}catch(NumberFormatException ex){plugin.msg(p,"Trọng số không hợp lệ.");}reward(p,id,rid);}));
+        for(int d:new int[]{-1,1}) button(m,d<0?29:33,Material.HOPPER,"&eSố lượng "+(d>0?"+1":"-1"),()->{
             if(!exists(id))return;
             var live=plugin.crates.get(id).rewards().stream().filter(x->x.id().equals(rid)).findFirst().orElse(null);if(live==null)return;
             ItemStack i=live.item().clone();i.setAmount(Math.max(1,Math.min(i.getMaxStackSize(),i.getAmount()+d)));
             plugin.getConfig().set(base+".stack",i);save();reward(p,id,rid);
         });
-        button(m,40,Material.BARRIER,"&cRemove reward",()->{plugin.getConfig().set(base,null);save();rewards(p,id,0);});
-        button(m,49,Material.ARROW,"&eBack",()->rewards(p,id,0));p.openInventory(m.inventory);
+        button(m,40,Material.BARRIER,"&cXóa phần thưởng",()->{plugin.getConfig().set(base,null);save();rewards(p,id,0);});
+        button(m,49,Material.ARROW,"&eQuay lại",()->rewards(p,id,0));p.openInventory(m.inventory);
     }
     @EventHandler public void click(InventoryClickEvent e) {
         if(!(e.getView().getTopInventory().getHolder() instanceof Menu m))return;
@@ -188,7 +189,7 @@ final class CrateEditor implements Listener {
             ItemStack copy=item.clone();
             Bukkit.getScheduler().runTask(plugin,()->{
                 if(!p.isOnline()||!p.hasPermission("kongcrates.admin")||p.getOpenInventory().getTopInventory().getHolder()!=m||!exists(m.addTo))return;
-                if(plugin.crates.get(m.addTo).rewards().size()>=54){plugin.msg(p,"Maximum 54 rewards.");return;}
+                if(plugin.crates.get(m.addTo).rewards().size()>=54){plugin.msg(p,"Tối đa 54 phần thưởng.");return;}
                 String base=path(m.addTo)+".rewards."+UUID.randomUUID();
                 plugin.getConfig().set(base+".stack",copy);plugin.getConfig().set(base+".weight",10.0);save();rewards(p,m.addTo,0);
             });return;
