@@ -122,7 +122,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
             World w=Bukkit.getWorld(UUID.fromString(a[0]));
             if(w==null||!w.equals(p.getWorld())){msg(p,"Hãy đến thế giới của rương để mở thử.");return;}
             int x=Integer.parseInt(a[1]),y=Integer.parseInt(a[2]),z=Integer.parseInt(a[3]);
-            center=new Location(w,x+.5,y+(models.type(c.id()).equals("vanilla")?1.05:1.8),z+.5);
+            center=new Location(w,x+.5,y+(models.type(c.id()).equals("vanilla")?1.05:Math.max(.85, getConfig().getDouble("crates."+c.id()+".model.scale",1)*.85)),z+.5);
             if(!w.isChunkLoaded(x>>4,z>>4)||p.getLocation().distanceSquared(center)>1024){msg(p,"Hãy đến gần vị trí rương (trong 32 ô).");return;}
         }catch(RuntimeException ex){msg(p,"Vị trí rương không hợp lệ.");return;}
         Reward r=roll(c); p.closeInventory();
@@ -165,7 +165,20 @@ public final class KongCrates extends JavaPlugin implements Listener {
         if (e.getAction()!=Action.RIGHT_CLICK_BLOCK && e.getAction()!=Action.LEFT_CLICK_BLOCK) return;
         e.setCancelled(true);
         if (!e.getPlayer().hasPermission("kongcrates.use")) return;
-        if (e.getAction()==Action.LEFT_CLICK_BLOCK) preview(e.getPlayer(),c); else open(e.getPlayer(),c,e.getClickedBlock().getLocation().add(.5,models.type(c.id()).equals("vanilla")?1.05:1.8,.5),blockId(e.getClickedBlock()));
+        if (e.getAction()==Action.LEFT_CLICK_BLOCK) preview(e.getPlayer(),c); else open(e.getPlayer(),c,e.getClickedBlock().getLocation().add(.5,models.type(c.id()).equals("vanilla")?1.05:Math.max(.85, getConfig().getDouble("crates."+c.id()+".model.scale",1)*.85),.5),blockId(e.getClickedBlock()));
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void modelInteract(org.bukkit.event.player.PlayerInteractEntityEvent e){
+        String key=models.binding(e.getRightClicked());if(key==null)return;
+        e.setCancelled(true);if(e.getHand()!=EquipmentSlot.HAND)return;
+        Crate c=crates.get(bindings.get(key));if(c==null)return;
+        open(e.getPlayer(),c,e.getRightClicked().getLocation().add(0,Math.max(.85,getConfig().getDouble("crates."+c.id()+".model.scale",1)*.85),0),key);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void modelAttack(org.bukkit.event.entity.EntityDamageByEntityEvent e){
+        String key=models.binding(e.getEntity());if(key==null)return;
+        e.setCancelled(true);if(!(e.getDamager() instanceof Player p)||!p.hasPermission("kongcrates.use"))return;
+        Crate c=crates.get(bindings.get(key));if(c!=null)preview(p,c);
     }
     @EventHandler(ignoreCancelled=true) public void protect(BlockBreakEvent e) {
         if (bindings.containsKey(blockId(e.getBlock()))) { e.setCancelled(true); msg(e.getPlayer(),"Hãy hủy liên kết rương trước."); }
