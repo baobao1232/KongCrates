@@ -12,17 +12,19 @@ final class CrateAnimation {
     private final Map<UUID,Session> sessions=new HashMap<>();
     private final Set<String> locations=new HashSet<>();
     CrateAnimation(KongCrates plugin){this.plugin=plugin;}
-    static final List<String> MODES=List.of("orbit","rise","spiral","pendulum","burst","roulette","instant");
-    static String label(String mode){return switch(mode){case "rise"->"Bay lên";case "spiral"->"Lốc xoáy";case "pendulum"->"Con lắc";case "burst"->"Bùng nổ";case "roulette"->"Vòng quay may mắn";case "instant"->"Tức thì";default->"Xoay vòng";};}
+    static final List<String> MODES=List.of("orbit","rise","spiral","pendulum","burst","roulette","galaxy","double_helix","fountain","crown","portal","meteor","lotus","carousel","instant");
+    static String label(String mode){return switch(mode){case "rise"->"Bay lên";case "spiral"->"Lốc xoáy";case "pendulum"->"Con lắc";case "burst"->"Bùng nổ";case "roulette"->"Vòng quay may mắn";case "galaxy"->"Thiên hà";case "double_helix"->"Xoắn kép";case "fountain"->"Đài phun báu vật";case "crown"->"Vương miện";case "portal"->"Cổng không gian";case "meteor"->"Mưa sao băng";case "lotus"->"Hoa sen ánh sáng";case "carousel"->"Vòng quay báu vật";case "instant"->"Tức thì";default->"Xoay vòng";};}
     boolean busy(Player p,String location){return sessions.containsKey(p.getUniqueId())||(location!=null&&locations.contains(location));}
     void start(Player p,Location center,String location,String mode,List<KongCrates.Reward> pool,KongCrates.Reward winner){
         if(mode.equals("instant"))return;
         Session s=new Session(p.getUniqueId(),location,center.clone(),mode,pool,winner);
         sessions.put(s.player,s);if(location!=null)locations.add(location);
-        plugin.models.lid(location,true);
         try{
+            plugin.models.lid(location,true);
             s.item=center.getWorld().spawn(center,ItemDisplay.class,d->{d.setPersistent(false);d.setItemStack(pool.get(0).item().clone());d.setBillboard(Display.Billboard.FIXED);d.setTeleportDuration(2);});
             s.text=center.getWorld().spawn(center.clone().add(0,1,0),TextDisplay.class,d->{d.setPersistent(false);d.setBillboard(Display.Billboard.CENTER);d.text(Component.text("Đang mở rương..."));d.setTeleportDuration(2);});
+            int count=switch(mode){case "galaxy","carousel"->8;case "double_helix","crown","lotus"->6;case "fountain","portal","meteor"->5;default->0;};
+            for(int i=0;i<count;i++){final int index=i; ItemDisplay d=center.getWorld().spawn(center,ItemDisplay.class,e->{e.setPersistent(false);e.setItemStack(pool.get(index%pool.size()).item().clone());e.setTeleportDuration(2);e.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(),new org.joml.Quaternionf(),new org.joml.Vector3f(.55f),new org.joml.Quaternionf()));});s.extras.add(d);}
             s.task=Bukkit.getScheduler().runTaskTimer(plugin,()->tick(s),0L,2L);
         }catch(RuntimeException ex){finish(s);plugin.getLogger().warning("Không thể chạy hoạt ảnh: "+ex.getMessage());}
     }
@@ -46,6 +48,29 @@ final class CrateAnimation {
                     default -> at;
                 };
             }
+            if(!s.extras.isEmpty()){
+                double t=s.t/72.0;
+                at=s.center.clone().add(0,reveal?1.35:.65+.45*Math.sin(t*Math.PI),0);
+                if(reveal){for(ItemDisplay d:s.extras)d.remove();s.extras.clear();}
+                else for(int j=0;j<s.extras.size();j++){
+                    ItemDisplay d=s.extras.get(j);double phase=2*Math.PI*j/s.extras.size(),a=phase+s.t*.13,r=1.25,h=.65;
+                    switch(s.mode){
+                        case "galaxy" -> {r=1.5*(1-t)+.15;h=.65+.25*Math.sin(a*2);}
+                        case "double_helix" -> {a=s.t*.23+j*Math.PI;h=.15+j*.25+.15*Math.sin(s.t*.12);r=.8;}
+                        case "fountain" -> {double u=((s.t/38.0)+j/(double)s.extras.size())%1;r=1.4*u;h=.15+2.2*4*u*(1-u);a=phase;}
+                        case "crown" -> {r=1.1;h=1.0+.3*Math.cos(s.t*.16+phase);}
+                        case "portal" -> {r=.95;h=1.0+Math.sin(a)*.95;}
+                        case "meteor" -> {double u=((s.t/34.0)+j/(double)s.extras.size())%1;r=1.6*(1-u);h=.1+2.8*(1-u);a=phase;}
+                        case "lotus" -> {r=(.2+1.25*Math.sin(Math.PI*t))* (1+.16*Math.cos(a*3));h=.3+.85*Math.sin(Math.PI*t);}
+                        case "carousel" -> {a=phase+10*(2*t-t*t);r=1.4;h=.85;}
+                    }
+                    Location pos=s.mode.equals("portal")?s.center.clone().add(Math.cos(a)*r,h,0):s.center.clone().add(Math.cos(a)*r,h,Math.sin(a)*r);
+                    pos.setYaw((float)(s.t*7+j*45));d.teleport(pos);
+                    if(s.t%8==0)d.setItemStack(s.pool.get((j+s.t/8)%s.pool.size()).item().clone());
+                    Particle particle=switch(s.mode){case "galaxy","portal"->Particle.PORTAL;case "meteor"->Particle.FLAME;case "lotus","crown"->Particle.HAPPY_VILLAGER;default->Particle.END_ROD;};
+                    pos.getWorld().spawnParticle(particle,pos,2,.04,.04,.04,.01);
+                }
+            }
             at.setYaw((float)(s.t*9));s.item.teleport(at);s.text.teleport(at.clone().add(0,.65,0));
             if(!reveal&&s.t%6==0){s.item.setItemStack(s.pool.get((s.t/6)%s.pool.size()).item().clone());p.playSound(s.center,Sound.BLOCK_NOTE_BLOCK_HAT,.5f,1.3f);}
             if(s.t==72){s.item.setItemStack(s.winner.item().clone());s.text.text(Component.text("Phần thưởng x"+s.winner.item().getAmount()));p.playSound(s.center,Sound.ENTITY_PLAYER_LEVELUP,1f,1f);s.center.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,at,30,.4,.4,.4);}
@@ -53,13 +78,14 @@ final class CrateAnimation {
         }catch(RuntimeException ex){finish(s);plugin.getLogger().warning("Hoạt ảnh bị gián đoạn: "+ex.getMessage());}
     }
     private void finish(Session s){
-        if(s.task!=null)s.task.cancel();if(s.item!=null)s.item.remove();if(s.text!=null)s.text.remove();
+        if(s.task!=null)s.task.cancel();if(s.item!=null)s.item.remove();if(s.text!=null)s.text.remove();for(ItemDisplay d:s.extras)d.remove();s.extras.clear();
         sessions.remove(s.player,s);if(s.location!=null)locations.remove(s.location);plugin.models.lid(s.location,false);
     }
     void stopAll(){for(Session s:new ArrayList<>(sessions.values()))finish(s);}
     void stop(UUID player){Session s=sessions.get(player);if(s!=null)finish(s);}
     private static final class Session{
         final UUID player;final String location,mode;final Location center;final List<KongCrates.Reward> pool;final KongCrates.Reward winner;
+        final List<ItemDisplay> extras=new ArrayList<>();
         ItemDisplay item;TextDisplay text;BukkitTask task;int t;
         Session(UUID player,String location,Location center,String mode,List<KongCrates.Reward> pool,KongCrates.Reward winner){this.player=player;this.location=location;this.center=center;this.mode=mode;this.pool=pool;this.winner=winner;}
     }
