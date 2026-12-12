@@ -21,8 +21,10 @@ public final class KongCrates extends JavaPlugin implements Listener {
     private CrateEditor editor;
     private CrateAnimation animations;
     private CrateHolograms holograms;
+    CrateModels models;
+    private CratePacks packs;
     String animationMode(String id){String mode=getConfig().getString("crates."+id+".animation","orbit");return CrateAnimation.MODES.contains(mode)?mode:"orbit";}
-    @Override public void onDisable(){if(animations!=null)animations.stopAll();if(holograms!=null)holograms.stop();}
+    @Override public void onDisable(){if(animations!=null)animations.stopAll();if(holograms!=null)holograms.stop();if(models!=null)models.stop();}
     @EventHandler public void quit(org.bukkit.event.player.PlayerQuitEvent e){animations.stop(e.getPlayer().getUniqueId());}
     final Map<String, Crate> crates = new LinkedHashMap<>();
     final Map<String, String> bindings = new HashMap<>();
@@ -38,6 +40,8 @@ public final class KongCrates extends JavaPlugin implements Listener {
         saveDefaultConfig();
         loadCrates();
         animations = new CrateAnimation(this);
+        models=new CrateModels(this);models.start();
+        packs=new CratePacks(this);packs.export();getServer().getPluginManager().registerEvents(packs,this);
         holograms = new CrateHolograms(this); holograms.start();
         editor = new CrateEditor(this);
         getServer().getPluginManager().registerEvents(editor, this);
@@ -149,7 +153,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
         if (e.getAction()!=Action.RIGHT_CLICK_BLOCK && e.getAction()!=Action.LEFT_CLICK_BLOCK) return;
         e.setCancelled(true);
         if (!e.getPlayer().hasPermission("kongcrates.use")) return;
-        if (e.getAction()==Action.LEFT_CLICK_BLOCK) preview(e.getPlayer(),c); else open(e.getPlayer(),c,e.getClickedBlock().getLocation().add(.5,1.05,.5),blockId(e.getClickedBlock()));
+        if (e.getAction()==Action.LEFT_CLICK_BLOCK) preview(e.getPlayer(),c); else open(e.getPlayer(),c,e.getClickedBlock().getLocation().add(.5,models.type(c.id()).equals("vanilla")?1.05:1.8,.5),blockId(e.getClickedBlock()));
     }
     @EventHandler(ignoreCancelled=true) public void protect(BlockBreakEvent e) {
         if (bindings.containsKey(blockId(e.getBlock()))) { e.setCancelled(true); msg(e.getPlayer(),"Hãy hủy liên kết rương trước."); }
@@ -176,6 +180,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
                 if(name.length()>100) { msg(s,"Tên quá dài."); break; }
                 getConfig().set("crates."+a[1]+(sub.equals("rename")?".display":".key-name"),name); saveConfig(); loadCrates(); msg(s,"Đã cập nhật tên.");
             }
+            case "pack" -> { if(a.length==2&&a[1].equals("export")){packs.export();msg(s,"Đã yêu cầu xuất pack, xem console để kiểm tra.");}else if(s instanceof Player p) packs.send(p);else msg(s,"Dùng /kc pack export"); }
             case "editor" -> { if (s instanceof Player p) editor.list(p,0); else msg(s,"Chỉ dành cho người chơi."); }
             case "reload" -> { reloadConfig(); loadCrates(); msg(s,"Đã tải lại cấu hình."); }
             case "create" -> {
@@ -207,7 +212,7 @@ public final class KongCrates extends JavaPlugin implements Listener {
     }
     @Override public List<String> onTabComplete(CommandSender s, Command c, String alias, String[] a) {
         List<String> options=new ArrayList<>();
-        if(a.length==1) { options.addAll(List.of("list","preview","open")); if(s.hasPermission("kongcrates.admin")) options.addAll(List.of("editor","rename","keyname","create","bind","unbind","give","reload")); }
+        if(a.length==1) { options.addAll(List.of("list","preview","open")); if(s.hasPermission("kongcrates.admin")) options.addAll(List.of("editor","pack","rename","keyname","create","bind","unbind","give","reload")); }
         else if(a.length==2 && (a[0].equals("open") || a[0].equals("preview") || (a[0].equals("bind") && s.hasPermission("kongcrates.admin")))) options.addAll(crates.keySet());
         else if(s.hasPermission("kongcrates.admin") && a[0].equals("give")) { if(a.length==2) Bukkit.getOnlinePlayers().forEach(p->options.add(p.getName())); else if(a.length==3) options.addAll(crates.keySet()); }
         if(a.length==0) return List.of();
