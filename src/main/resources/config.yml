@@ -15,3 +15,9 @@ crates:
         weight: 30
         item: GOLD_INGOT
         amount: 5
+
+resource-pack:
+  auto-send: false
+  url: ''
+  sha1: ''
+  required: false
